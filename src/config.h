@@ -31,6 +31,7 @@ namespace fb {
 		SendToNewAutoplaylist = 4,
 		AddToSelection = 5,
 		AddToCurrent = 6,
+		Play = 7,
 		Count
 	};
 	const char* actionName(Action a);

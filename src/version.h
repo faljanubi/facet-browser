@@ -1,5 +1,5 @@
 #pragma once
 // Keep in step with the VERSIONINFO block in foo_facet_browser.rc
 #define FB_NAME "Facet Browser"
-#define FB_VERSION "1.3.4"
+#define FB_VERSION "1.3.5"
 #define FB_AUTHOR "Faris Aljanubi"

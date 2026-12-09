@@ -1368,7 +1368,7 @@ namespace fb {
 		enum { kSingleClick = 100, kMiddleNone = 200, kMiddleFirst = 201 };
 		menu.AppendMenu(MF_SEPARATOR);
 		menu.AppendMenu(MF_STRING | (m_cfg.actionOnSelect ? MF_CHECKED : 0), kSingleClick, L"Run on single click");
-		desc.Set(kSingleClick, "Runs the action whenever the selection changes, not only on double-click or Enter. Does not apply to the new playlist actions.");
+		desc.Set(kSingleClick, "Runs the action whenever the selection changes, not only on double-click or Enter. Does not apply to the new playlist actions or Play.");
 		CMenu middle; middle.CreatePopupMenu();
 		middle.AppendMenu(MF_STRING, kMiddleNone, L"Nothing");
 		desc.Set(kMiddleNone, "A middle click does nothing; middle-drag scrolls the list.");
@@ -1720,8 +1720,9 @@ namespace fb {
 	}
 
 	static bool actionRunsOnSelect(Action a) {
-		// creating a playlist on every click would flood the playlist tabs
-		return a != Action::SendToNew && a != Action::SendToNewAutoplaylist;
+		// creating a playlist on every click would flood the playlist tabs; Play on every click
+		// would restart playback while browsing
+		return a != Action::SendToNew && a != Action::SendToNewAutoplaylist && a != Action::Play;
 	}
 
 	void CFacetBrowser::OnPaneSelectionChanged(size_t i) {
@@ -2905,8 +2906,60 @@ namespace fb {
 			pm->playlist_add_items(idx, tracks, pfc::bit_array_false());
 			break;
 		}
+		case Action::Play:
+			PlayInPlace(tracks);
+			break;
 		default: break;
 		}
+	}
+
+	// Play, as in Facets: plays the picked tracks without adding, removing or reordering anything.
+	// Like double-clicking their first track in the playlist: the browsed playlist (Playlist source)
+	// or else the active one is searched, the picked tracks' entries are selected and playback starts
+	// at the first of them in the pane's order. Tracks in neither go through the playback queue,
+	// ahead of anything already queued, which stays queued after them.
+	void CFacetBrowser::PlayInPlace(metadb_handle_list_cref tracks) {
+		const size_t n = tracks.get_count();
+		if (n == 0) return;
+		auto pm = playlist_manager::get();
+		size_t pl = EffectiveSource() == Source::Playlist ? m_sourcePlaylist : pfc_infinite;
+		if (pl == pfc_infinite || pl >= pm->get_playlist_count()) pl = pm->get_active_playlist();
+		if (pl != pfc_infinite) {
+			std::unordered_map<const metadb_handle*, size_t> rank;   // order the pane gives the tracks
+			rank.reserve(n);
+			for (size_t k = 0; k < n; ++k) rank.emplace(tracks[k].get_ptr(), k);
+			metadb_handle_list items;
+			pm->playlist_get_all_items(pl, items);
+			pfc::bit_array_bittable picked(items.get_count());
+			size_t bestRank = SIZE_MAX, best = SIZE_MAX;
+			for (size_t i = 0; i < items.get_count(); ++i) {
+				auto it = rank.find(items[i].get_ptr());
+				if (it == rank.end()) continue;
+				picked.set(i, true);
+				if (it->second < bestRank) { bestRank = it->second; best = i; }
+			}
+			if (best != SIZE_MAX) {
+				pm->set_active_playlist(pl);
+				pm->playlist_set_selection(pl, pfc::bit_array_true(), picked);
+				pm->playlist_set_focus_item(pl, best);
+				pm->set_playing_playlist(pl);
+				playback_control::get()->start(playback_control::track_command_settrack);
+				return;
+			}
+		}
+		pfc::list_t<t_playback_queue_item> queued;
+		pm->queue_get_contents(queued);
+		pm->queue_flush();
+		for (size_t k = 0; k < n; ++k) pm->queue_add_item(tracks[k]);
+		for (size_t k = 0; k < queued.get_count(); ++k) {
+			const auto& q = queued[k];
+			metadb_handle_ptr h;
+			if (q.m_playlist != pfc_infinite && pm->playlist_get_item_handle(h, q.m_playlist, q.m_item) && h == q.m_handle)
+				pm->queue_add_item_playlist(q.m_playlist, q.m_item);
+			else
+				pm->queue_add_item(q.m_handle);
+		}
+		playback_control::get()->start(playback_control::track_command_next);
 	}
 
 	// ================================================================ show now playing

@@ -86,6 +86,7 @@ click the button's name. Click the **▾** after the name to choose a different 
 | Send to new autoplaylist | Creates an autoplaylist that keeps up with your library |
 | Add to selection playlist | Adds the tracks to the end of the selection playlist |
 | Add to current playlist | Adds the tracks to the end of the active playlist |
+| Play | Plays the tracks without changing any playlist, like double-clicking the first of them in the active playlist (or in the browsed playlist, with the *Playlist* source). Their entries in that playlist are selected. Tracks that aren't in it play through the playback queue, ahead of anything already queued |
 
 All actions are in the right-click menus too, for the pane's selection: an item's menu (above
 foobar2000's track commands) and the column header's menu.
@@ -94,6 +95,7 @@ foobar2000's track commands) and the column header's menu.
 selection changes, so the selection playlist follows your clicks. It works best with *Send to
 selection playlist, keep playing playlist*, which doesn't restart playback. The *new playlist*
 and *new autoplaylist* actions still need a double-click, so a click doesn't create a playlist.
+*Play* also needs a double-click, so a click doesn't restart playback.
 
 **Middle click** (also in the **▾** menu) picks an action for middle-clicking an item, separate
 from the double-click action: for example, double-click to *Add to current playlist* and

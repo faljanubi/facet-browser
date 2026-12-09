@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3.5 (2026-12-09)
+
+### New
+
+- **Play** action, as in Facets: plays what you pick without adding to, replacing or reordering
+  any playlist. It starts at the first of the tracks in the active playlist (or the browsed
+  playlist, with the *Playlist* source) and selects their entries there, like double-clicking
+  in the playlist. Tracks that aren't in it play through the playback queue, ahead of anything
+  already queued. A single click only selects, even with *Run on single click*. Requested by
+  Satoo-8b-fp16 (issue #6)
+
 ## 1.3.4 (2026-12-07)
 
 ### Changed

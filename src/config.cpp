@@ -77,6 +77,7 @@ namespace fb {
 		case Action::SendToNewAutoplaylist: return "Send to new autoplaylist";
 		case Action::AddToSelection: return "Add to selection playlist";
 		case Action::AddToCurrent: return "Add to current playlist";
+		case Action::Play: return "Play";
 		default: return "";
 		}
 	}
@@ -90,6 +91,7 @@ namespace fb {
 		case Action::SendToNewAutoplaylist: return "Creates an autoplaylist based on selected items.";
 		case Action::AddToSelection: return "Adds selected items to the selection playlist.";
 		case Action::AddToCurrent: return "Adds selected items to active playlist.";
+		case Action::Play: return "Plays selected items from the active playlist without changing any playlist. Items that aren't in it play through the playback queue.";
 		default: return "";
 		}
 	}
