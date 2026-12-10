@@ -97,6 +97,15 @@ selection playlist, keep playing playlist*, which doesn't restart playback. The 
 and *new autoplaylist* actions still need a double-click, so a click doesn't create a playlist.
 *Play* also needs a double-click, so a click doesn't restart playback.
 
+With *Run on single click* and one of the *Send to selection playlist* actions, the selection
+playlist also **follows your library**, as in Facets: when tracks are added, deleted, moved,
+converted or retagged, the playlist is brought up to date with your selection without a click.
+Only what changed is added or removed, so the playing track carries on and the playlist keeps
+its scroll position. If the selected item disappears from the library altogether (its last
+track deleted or retagged), the playlist empties. Once you edit the playlist yourself (remove,
+add or reorder tracks), or another action fills it, it's left alone until your next click.
+This needs the *Library* source, and the browser has to be open.
+
 **Middle click** (also in the **▾** menu) picks an action for middle-clicking an item, separate
 from the double-click action: for example, double-click to *Add to current playlist* and
 middle-click to *Send to selection playlist*. It acts on the item you click, or on the whole

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.6 (2026-12-10)
+
+### New
+
+- With *Run on single click* and *Send to selection playlist*, the selection playlist follows
+  library changes, as in Facets: tracks that are added, deleted, moved, converted or retagged
+  are added to or removed from it without a click. Only what changed is touched, so playback
+  carries on. A playlist you've edited yourself is left alone. Requested by koupa
+
 ## 1.3.5 (2026-12-09)
 
 ### New

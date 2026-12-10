@@ -290,6 +290,13 @@ namespace fb {
 		size_t m_sourcePlaylist = pfc_infinite;
 		std::vector<size_t> m_sourcePositions;
 		void SyncPlaylistSelection(size_t pane);
+		// "Run on single click" + "Send to selection playlist": the selection playlist follows library
+		// changes, like Facets. Before a rebuild, find the pane whose tracks the playlist still holds
+		// exactly; after it, bring the playlist up to date with that pane's new tracks.
+		struct LiveSync { size_t pane = SIZE_MAX; size_t playlist = pfc_infinite; std::vector<char> hadSelection; };
+		LiveSync FindLiveSync() const;
+		void ApplyLiveSync(const LiveSync& live);
+		bool m_libraryChanged = false;   // a library change is waiting for the next rebuild
 		// custom statistics the model was built with / the pane settings' ids refer to
 		std::vector<StatDef> m_modelCustoms;
 		std::vector<pfc::string8> m_customNames;
@@ -388,9 +395,10 @@ namespace fb {
 		bool listKeyDown(ctx_t ctx, UINT ch, UINT, UINT) override { return PaneKeyDown(PaneIndex(ctx), ch); }
 
 		// notifications
-		void on_items_added(metadb_handle_list_cref) override { if (EffectiveSource() == Source::Library) ScheduleRebuild(); }
-		void on_items_removed(metadb_handle_list_cref) override { if (EffectiveSource() == Source::Library) ScheduleRebuild(); }
-		void on_items_modified(metadb_handle_list_cref) override { if (EffectiveSource() == Source::Library) ScheduleRebuild(); }
+		void on_items_added(metadb_handle_list_cref) override { LibraryChanged(); }
+		void on_items_removed(metadb_handle_list_cref) override { LibraryChanged(); }
+		void on_items_modified(metadb_handle_list_cref) override { LibraryChanged(); }
+		void LibraryChanged() { if (EffectiveSource() == Source::Library) { m_libraryChanged = true; ScheduleRebuild(); } }
 		void on_items_added(t_size, metadb_handle_list_cref, const bit_array&) override { PlaylistChanged(); }
 		void on_items_removed(const bit_array&, t_size, t_size) override { PlaylistChanged(); }
 		void on_items_modified(const bit_array&) override { PlaylistChanged(); }

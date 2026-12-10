@@ -1533,6 +1533,8 @@ namespace fb {
 
 	void CFacetBrowser::RebuildSource() {
 		FlushTypedSelection();
+		LiveSync live;
+		if (m_libraryChanged) { m_libraryChanged = false; live = FindLiveSync(); }
 		metadb_handle_list tracks;
 		const bool fromPlaylist = EffectiveSource() == Source::Playlist;
 		m_sourcePlaylist = pfc_infinite;
@@ -1588,6 +1590,96 @@ namespace fb {
 		if (restoring) for (size_t i = 0; i < m_panes.size() && i < m_restore.selected.size(); ++i) m_panes[i].selected = m_restore.selected[i];
 		Cascade(0);
 		if (restoring) ApplyRestore(ready);
+		if (live.pane != SIZE_MAX) ApplyLiveSync(live);
+	}
+
+	static std::vector<const metadb_handle*> handleSet(metadb_handle_list_cref list) {
+		std::vector<const metadb_handle*> v(list.get_count());
+		for (size_t k = 0; k < v.size(); ++k) v[k] = list[k].get_ptr();
+		std::sort(v.begin(), v.end());
+		return v;
+	}
+
+	// Facets fills its selection playlist again when the library changes, but only for the single-click
+	// selection action; double-click sends stay as they are. Here: "Run on single click" with one of the
+	// "Send to selection playlist" actions, Library source. The playlist must still hold exactly the
+	// tracks of one pane's selection (in any order), so a playlist the user edited, or one another action
+	// filled, is left alone. This also picks up the playlist after a restart, with no click.
+	CFacetBrowser::LiveSync CFacetBrowser::FindLiveSync() const {
+		LiveSync live;
+		if (!m_cfg.actionOnSelect || (m_cfg.action != Action::SendToSelection && m_cfg.action != Action::SendToSelectionKeepPlaying)) return live;
+		if (EffectiveSource() != Source::Library || m_panes.empty() || m_model.trackCount() == 0) return live;
+		auto pm = playlist_manager::get();
+		const size_t idx = pm->find_playlist(getSelectionPlaylist());
+		if (idx == pfc_infinite) return live;
+		const size_t count = pm->playlist_get_item_count(idx);
+		if (count == 0) return live;
+		metadb_handle_list items;
+		pm->playlist_get_all_items(idx, items);
+		const auto want = handleSet(items);
+		// the deepest pane first: with "All" in the later panes they hold the same tracks as the clicked one
+		for (size_t i = m_panes.size(); i-- > 0;) {
+			if (m_panes[i].output.size() != count) continue;
+			if (handleSet(PaneTracks(i)) != want) continue;
+			live.pane = i;
+			live.playlist = idx;
+			for (size_t k = 0; k <= i; ++k) live.hadSelection.push_back(m_panes[k].selected.empty() ? 0 : 1);
+			break;
+		}
+		return live;
+	}
+
+	// Only what changed: tracks no longer in the selection are removed, new ones are added, and the
+	// order is put right where it changed (a tag edit can move a track). The playing track, the playlist's
+	// selection and its scroll position stay as they are.
+	void CFacetBrowser::ApplyLiveSync(const LiveSync& live) {
+		if (live.pane >= m_panes.size()) return;
+		auto pm = playlist_manager::get();
+		const size_t idx = live.playlist;
+		if (idx >= pm->get_playlist_count()) return;
+		if (pm->playlist_lock_is_present(idx) && (pm->playlist_lock_get_filter_mask(idx) & (playlist_lock::filter_add | playlist_lock::filter_remove | playlist_lock::filter_reorder))) return;
+		// The selected value is gone from the library (its last track was deleted or retagged): the pane
+		// falls back to "All", but the selection matches nothing now, so the playlist empties, as in Facets.
+		bool lost = false;
+		for (size_t k = 0; k < live.hadSelection.size() && k < m_panes.size(); ++k)
+			lost |= live.hadSelection[k] && m_panes[k].selected.empty();
+		metadb_handle_list desired;
+		if (!lost) desired = PaneTracks(live.pane);
+		SortTracks(desired);
+		std::unordered_set<const metadb_handle*> desiredSet;
+		desiredSet.reserve(desired.get_count());
+		for (size_t k = 0; k < desired.get_count(); ++k) desiredSet.insert(desired[k].get_ptr());
+
+		auto toggle = pfc::autoToggle(m_sending, true);
+		metadb_handle_list items;
+		pm->playlist_get_all_items(idx, items);
+		pfc::bit_array_bittable gone(items.get_count());
+		bool anyGone = false;
+		std::unordered_set<const metadb_handle*> kept;
+		for (size_t k = 0; k < items.get_count(); ++k) {
+			if (desiredSet.count(items[k].get_ptr())) kept.insert(items[k].get_ptr());
+			else { gone.set(k, true); anyGone = true; }
+		}
+		if (anyGone) pm->playlist_remove_items(idx, gone);
+		metadb_handle_list added;
+		for (size_t k = 0; k < desired.get_count(); ++k) if (!kept.count(desired[k].get_ptr())) added.add_item(desired[k]);
+		if (added.get_count() > 0) pm->playlist_add_items(idx, added, pfc::bit_array_false());
+
+		// now the playlist holds the desired tracks; put them in the pane's order if they aren't
+		pm->playlist_get_all_items(idx, items);
+		if (items.get_count() != desired.get_count()) return;
+		std::unordered_map<const metadb_handle*, size_t> at;
+		at.reserve(items.get_count());
+		for (size_t k = 0; k < items.get_count(); ++k) at.emplace(items[k].get_ptr(), k);
+		std::vector<size_t> order(desired.get_count());
+		bool same = true;
+		for (size_t k = 0; k < order.size(); ++k) {
+			auto it = at.find(desired[k].get_ptr());
+			if (it == at.end()) return;
+			order[k] = it->second;
+			same &= order[k] == k;
+		}
+		if (!same) pm->playlist_reorder_items(idx, order.data(), order.size());
 	}
 
 	void CFacetBrowser::Cascade(size_t from, bool regroupFirst) {

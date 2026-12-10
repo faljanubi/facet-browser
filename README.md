@@ -1,6 +1,6 @@
 # Facet Browser for foobar2000
 
-**Version 1.3.5** · Created by **Faris Aljanubi** · Licence: [GPL-3.0](LICENSE) · **[Documentation](https://faljanubi.github.io/facet-browser/)**
+**Version 1.3.6** · Created by **Faris Aljanubi** · Licence: [GPL-3.0](LICENSE) · **[Documentation](https://faljanubi.github.io/facet-browser/)**
 
 ![Facet Browser in foobar2000's dark mode](docs/screenshots/dark.png)
 
@@ -44,7 +44,8 @@ and colour scheme. It is an independent reimplementation and contains no code fr
   keep playing playlist · Send to selection playlist · Send to current playlist · Send to new
   playlist · Send to new autoplaylist · Add to selection playlist · Add to current playlist ·
   Play (plays without changing any playlist).
-  *Run on single click* (action button menu) runs the action whenever the selection changes.
+  *Run on single click* (action button menu) runs the action whenever the selection changes;
+  with *Send to selection playlist*, the selection playlist then also follows library changes.
 - Right-click items for the actions above and the standard foobar2000 track menu. Right-click a
   pane's column header for the actions, **selection logic** (OR / AND), the **Pane** menu (insert,
   append, remove, cut, copy, paste) and the pane's columns and display.
