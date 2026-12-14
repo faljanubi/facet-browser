@@ -49,6 +49,8 @@ namespace fb {
 			COMMAND_HANDLER_EX(IDC_SELPL, EN_CHANGE, OnEdit)
 			COMMAND_HANDLER_EX(IDC_SORT, EN_CHANGE, OnEdit)
 			COMMAND_HANDLER_EX(IDC_STATSTYLE, EN_CHANGE, OnEdit)
+			COMMAND_HANDLER_EX(IDC_EXPORT, BN_CLICKED, OnExport)
+			COMMAND_HANDLER_EX(IDC_IMPORT, BN_CLICKED, OnImport)
 		END_MSG_MAP()
 
 		t_uint32 get_state() override {
@@ -109,11 +111,71 @@ namespace fb {
 				place(IDC_GRP_STATS, 0, 56, W, 32);
 				place(IDC_LBL_STATSTYLE, 7, 71, 44, 8);
 				place(IDC_STATSTYLE, 52, 69, W - 7 - 52, 13);
-				place(IDC_HELP_GENERAL, 0, 96, W, sz.cy - 96);
+				place(IDC_GRP_FILE, 0, 94, W, 34);
+				place(IDC_EXPORT, 7, 107, 56, 14);
+				place(IDC_IMPORT, 67, 107, 56, 14);
+				place(IDC_LBL_FILE, 130, 105, W - 7 - 130, 20);
+				place(IDC_HELP_GENERAL, 0, 134, W, sz.cy - 134);
 			}
 			Invalidate();
 		}
 		void OnEdit(UINT, int, CWindow) { if (!m_loading) Changed(); }
+
+		// Export: the saved columns, filters and custom statistics, and this page's fields as shown
+		// (so what you see is what goes in the file, applied or not).
+		void OnExport(UINT, int, CWindow) {
+			pfc::string8 fn = "Facet Browser settings.txt";
+			if (!uGetOpenFileName(*this, "Text files|*.txt|All files|*.*", 0, "txt", "Export Facet Browser settings", nullptr, fn, TRUE)) return;
+			const pfc::string8 text = exportSettings(getText(GetDlgItem(IDC_SELPL)), getText(GetDlgItem(IDC_SORT)), getText(GetDlgItem(IDC_STATSTYLE)));
+			FILE* f = nullptr;
+			if (_wfopen_s(&f, pfc::stringcvt::string_wide_from_utf8(fn), L"wb") != 0 || !f) {
+				uMessageBox(*this, PFC_string_formatter() << "Could not write " << fn, "Export Facet Browser settings", MB_OK | MB_ICONERROR);
+				return;
+			}
+			const bool ok = fwrite(text.get_ptr(), 1, text.length(), f) == text.length();
+			fclose(f);
+			if (!ok) uMessageBox(*this, PFC_string_formatter() << "Could not write " << fn, "Export Facet Browser settings", MB_OK | MB_ICONERROR);
+		}
+
+		void OnImport(UINT, int, CWindow) {
+			const char* title = "Import Facet Browser settings";
+			pfc::string8 fn;
+			if (!uGetOpenFileName(*this, "Text files|*.txt|All files|*.*", 0, "txt", title, nullptr, fn, FALSE)) return;
+			pfc::string8 text;
+			{
+				FILE* f = nullptr;
+				if (_wfopen_s(&f, pfc::stringcvt::string_wide_from_utf8(fn), L"rb") != 0 || !f) {
+					uMessageBox(*this, PFC_string_formatter() << "Could not open " << fn, title, MB_OK | MB_ICONERROR);
+					return;
+				}
+				char buf[16384];
+				size_t got;
+				while ((got = fread(buf, 1, sizeof(buf), f)) > 0 && text.length() < (8u << 20)) text.add_string(buf, got);
+				fclose(f);
+			}
+			ImportedSettings s;
+			pfc::string8 error;
+			if (!parseSettings(text, s, error)) { uMessageBox(*this, error, title, MB_OK | MB_ICONERROR); return; }
+			pfc::string8 what;
+			auto count = [](size_t n, const char* one, const char* many) { pfc::string8 r; r << "    " << (unsigned)n << " " << (n == 1 ? one : many) << "\n"; return r; };
+			if (s.hasColumns) what << count(s.columns.size(), "column", "columns");
+			if (s.hasFilters) what << count(s.filters.size(), "filter", "filters");
+			if (s.hasStats) what << count(s.stats.size(), "custom statistic", "custom statistics");
+			if (s.hasSelpl || s.hasSort) what << "    the Library selection playlist and sort pattern\n";
+			if (s.hasStyle) what << "    the statistics style\n";
+			const pfc::string8 question = PFC_string_formatter() << "Replace your settings with the ones in this file?\n\n" << what
+				<< "\nPanels that use a column, filter or statistic the file doesn't have will show an error until you pick another one.";
+			if (uMessageBox(*this, question, title, MB_YESNO | MB_ICONQUESTION) != IDYES) return;
+			applySettings(s);
+			{
+				auto g = pfc::autoToggle(m_loading, true);
+				setText(GetDlgItem(IDC_SELPL), getSelectionPlaylist());
+				setText(GetDlgItem(IDC_SORT), getSortPattern());
+				setText(GetDlgItem(IDC_STATSTYLE), getStatStyle());
+			}
+			m_changed = false;
+			m_callback->on_state_changed();
+		}
 		void Changed() { m_changed = true; m_callback->on_state_changed(); }
 
 		const preferences_page_callback::ptr m_callback;

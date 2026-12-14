@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "browser.h"
 #include "resource.h"
+#include <random>
 
 namespace fb {
 
@@ -755,7 +756,9 @@ namespace fb {
 			if (p.list) p.list->ui_colors_changed();
 			if (p.grid) p.grid->ColorsChanged();
 		}
-		Invalidate();
+		// the toolbar buttons and search box are child windows, which Invalidate() alone leaves with
+		// the old theme's colours until something repaints them (e.g. hovering a button)
+		RedrawWindow(nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
 	}
 
 	HBRUSH CFacetBrowser::OnCtlColorEdit(CDCHandle dc, CEdit) {
@@ -1532,6 +1535,7 @@ namespace fb {
 	}
 
 	void CFacetBrowser::RebuildSource() {
+		m_rebuildPosted = false;   // this is the rebuild it asked for
 		FlushTypedSelection();
 		LiveSync live;
 		if (m_libraryChanged) { m_libraryChanged = false; live = FindLiveSync(); }
@@ -1809,6 +1813,20 @@ namespace fb {
 			}
 			if (p.grid) p.grid->SetSelection(want);
 		}
+	}
+
+	// Where playback starts among n tracks from index first: the first of them, or with a Random or
+	// Shuffle playback order a random one, as in Facets (foobar2000 itself only shuffles what comes next).
+	static bool randomStart() {
+		auto pm = playlist_manager::get();
+		const size_t order = pm->playback_order_get_active();
+		const char* name = order < pm->playback_order_get_count() ? pm->playback_order_get_name(order) : nullptr;
+		return name && (strncmp(name, "Shuffle", 7) == 0 || strcmp(name, "Random") == 0);
+	}
+	static size_t startItem(size_t first, size_t n) {
+		if (n < 2 || !randomStart()) return first;
+		static std::mt19937 rng{ std::random_device{}() };
+		return first + std::uniform_int_distribution<size_t>(0, n - 1)(rng);
 	}
 
 	static bool actionRunsOnSelect(Action a) {
@@ -2264,8 +2282,8 @@ namespace fb {
 		mDisplay.AppendMenu(MF_STRING | artFlags | (pc.artScale >= kArtScaleMax ? MF_GRAYED : 0), CMD_ART_LARGER, L"Larger art\tCtrl+Wheel up");
 		mDisplay.AppendMenu(MF_STRING | artFlags | (pc.artScale <= kArtScaleMin ? MF_GRAYED : 0), CMD_ART_SMALLER, L"Smaller art\tCtrl+Wheel down");
 		mDisplay.AppendMenu(MF_STRING | artFlags | (pc.artScale == 100 ? MF_GRAYED : 0), CMD_ART_RESET, L"Reset art size");
-		desc.Set(CMD_ART_LARGER, "Makes the album art in this pane larger. Ctrl+mouse wheel over the pane does the same.");
-		desc.Set(CMD_ART_SMALLER, "Makes the album art in this pane smaller. Ctrl+mouse wheel over the pane does the same.");
+		desc.Set(CMD_ART_LARGER, "Makes the album art in this pane larger. Ctrl+mouse wheel over the pane does the same; Ctrl+Shift+wheel changes it in finer steps.");
+		desc.Set(CMD_ART_SMALLER, "Makes the album art in this pane smaller. Ctrl+mouse wheel over the pane does the same; Ctrl+Shift+wheel changes it in finer steps.");
 		desc.Set(CMD_ART_RESET, PFC_string_formatter() << "Back to the default album art size (now " << pc.artScale << "%).");
 
 		menu.AppendMenu(MF_POPUP, (UINT_PTR)mCols.Detach(), L"Columns");
@@ -2583,9 +2601,16 @@ namespace fb {
 
 	// ================================================================ panes
 
-	void CFacetBrowser::ZoomArt(size_t i, int steps) {
+	void CFacetBrowser::ZoomArt(size_t i, int steps, bool fine) {
 		if (i >= m_panes.size() || !m_panes[i].grid) return;
 		auto& pc = m_cfg.panes[i];
+		if (fine && steps != 0) {
+			// Ctrl+Shift+wheel: 1 percentage point a notch, for fitting the columns to the pane exactly
+			const int scale = (int)pc.artScale + steps;
+			pc.artScale = (uint32_t)std::max((int)kArtScaleMin, std::min((int)kArtScaleMax, scale));
+			m_panes[i].grid->SetArtScale(pc.artScale);
+			return;
+		}
 		const double v = steps == 0 ? 100.0 : pc.artScale * std::pow(1.1, steps);
 		uint32_t scale = (uint32_t)std::lround(v);
 		if (steps > 0 && scale <= pc.artScale) scale = pc.artScale + 1;
@@ -2865,7 +2890,8 @@ namespace fb {
 		case Action::SendToCurrent: {
 			if (pending) RunToolbarAction(pane);
 			size_t idx = pm->get_active_playlist();
-			if (idx != pfc_infinite && pm->playlist_get_item_count(idx) > 0) PlayFrom(idx, 0);
+			const size_t count = idx != pfc_infinite ? pm->playlist_get_item_count(idx) : 0;
+			if (count > 0) PlayFrom(idx, startItem(0, count));
 			return;
 		}
 		case Action::AddToSelection:
@@ -2876,7 +2902,7 @@ namespace fb {
 			size_t idx = m_cfg.action == Action::AddToSelection ? pm->find_playlist(getSelectionPlaylist()) : pm->get_active_playlist();
 			if (idx == pfc_infinite || n == 0) return;
 			const size_t count = pm->playlist_get_item_count(idx);
-			if (count >= n) PlayFrom(idx, count - n);
+			if (count >= n) PlayFrom(idx, startItem(count - n, n));
 			return;
 		}
 		default:
@@ -2944,7 +2970,7 @@ namespace fb {
 			pm->playlist_add_items(idx, tracks, pfc::bit_array_false());
 			pm->set_active_playlist(idx);
 			if (a == Action::SendToSelection && tracks.get_count() > 0) {
-				pm->playlist_set_focus_item(idx, 0);
+				pm->playlist_set_focus_item(idx, startItem(0, tracks.get_count()));
 				pm->set_playing_playlist(idx);
 				playback_control::get()->start(playback_control::track_command_settrack);
 				// playback moved back to the selection playlist: the old "(playing)" copy is done
@@ -3024,12 +3050,15 @@ namespace fb {
 			pm->playlist_get_all_items(pl, items);
 			pfc::bit_array_bittable picked(items.get_count());
 			size_t bestRank = SIZE_MAX, best = SIZE_MAX;
+			std::vector<size_t> pickedItems;
 			for (size_t i = 0; i < items.get_count(); ++i) {
 				auto it = rank.find(items[i].get_ptr());
 				if (it == rank.end()) continue;
 				picked.set(i, true);
+				pickedItems.push_back(i);
 				if (it->second < bestRank) { bestRank = it->second; best = i; }
 			}
+			if (pickedItems.size() > 1 && randomStart()) best = pickedItems[startItem(0, pickedItems.size())];   // shuffle: any of them
 			if (best != SIZE_MAX) {
 				pm->set_active_playlist(pl);
 				pm->playlist_set_selection(pl, pfc::bit_array_true(), picked);
@@ -3069,7 +3098,7 @@ namespace fb {
 		KillTimer(TIMER_SELECT_ACTION);
 		m_selectActionPending = false;
 		// a library/playlist change or search edit still waiting on its timer: apply it first
-		const bool rebuildDue = KillTimer(TIMER_REBUILD) != FALSE;
+		const bool rebuildDue = (KillTimer(TIMER_REBUILD) != FALSE) | std::exchange(m_rebuildPosted, false);
 		if (KillTimer(TIMER_SEARCH) != FALSE || rebuildDue) RebuildSource();
 		uint32_t t = 0;
 		if (!m_model.findTrack(np, t)) {

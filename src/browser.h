@@ -143,6 +143,7 @@ namespace fb {
 			MESSAGE_HANDLER_EX(WM_FB_PANE_COMMAND, OnPaneCommand)
 			MESSAGE_HANDLER_EX(WM_FB_COLUMN_RESIZED, OnColumnResized)
 			MESSAGE_HANDLER_EX(WM_FB_COLUMN_DRAGGED, OnColumnDragged)
+			MESSAGE_HANDLER_EX(WM_FB_REBUILD_NOW, OnRebuildNow)
 			COMMAND_HANDLER_EX(IDC_SOURCE, BN_CLICKED, OnSourceButton)
 			COMMAND_HANDLER_EX(IDC_FILTER, BN_CLICKED, OnFilterButton)
 			COMMAND_HANDLER_EX(IDC_ACTION, BN_CLICKED, OnActionButton)
@@ -181,6 +182,19 @@ namespace fb {
 		// the panes are rebuilt after the header's own notification has returned.
 		enum { WM_FB_COLUMN_DRAGGED = WM_APP + 44 };
 		LRESULT OnColumnDragged(UINT, WPARAM pane, LPARAM fromTo);
+		// The first tracks (the library at startup): rebuild as soon as the current message returns. A timer
+		// would wait behind everything else foobar2000 has queued while it starts up. The panel and its panes
+		// are painted first, empty, in the theme's colours: a window that hasn't painted yet shows white, and
+		// a posted message comes before painting.
+		enum { WM_FB_REBUILD_NOW = WM_APP + 45 };
+		bool m_rebuildPosted = false;
+		LRESULT OnRebuildNow(UINT, WPARAM, LPARAM) {
+			if (!m_rebuildPosted) return 0;
+			RedrawWindow(nullptr, nullptr, RDW_UPDATENOW | RDW_ALLCHILDREN);
+			KillTimer(TIMER_REBUILD);
+			RebuildSource();
+			return 0;
+		}
 		static pfc::string8 WidthKey(const PaneConfig& pc, const PaneSpec& spec, size_t col);
 		int SavedWidth(size_t pane, size_t col) const;   // pixels at the list's DPI, 0 = not set
 		bool PaneKeyDown(size_t pane, UINT ch);
@@ -202,7 +216,7 @@ namespace fb {
 			void artHeaderDrag(size_t from, size_t to) override { if (!dead) owner->PostMessage(WM_FB_COLUMN_DRAGGED, (WPARAM)pane, MAKELPARAM(from, to)); }
 			ui_element_instance_callback::ptr artCallback() override { return owner->m_callback; }
 			bool artKeyDown(UINT ch) override { return !dead && owner->PaneKeyDown(pane, ch); }
-			void artZoom(int steps) override { if (!dead) owner->ZoomArt(pane, steps); }
+			void artZoom(int steps, bool fine) override { if (!dead) owner->ZoomArt(pane, steps, fine); }
 			void artFocusChanged(bool got) override { if (!dead) owner->OnPaneFocus(pane, got); }
 		};
 
@@ -302,7 +316,7 @@ namespace fb {
 		std::vector<pfc::string8> m_customNames;
 		void TakeCustomNames();
 		void RemapCustomStats(const RenameList& renames);
-		void ZoomArt(size_t pane, int steps);   // steps > 0: larger; 0: reset
+		void ZoomArt(size_t pane, int steps, bool fine = false);   // steps > 0: larger; 0: reset; fine: 1% steps
 		void Cascade(size_t fromPane, bool regroupFirst = true);
 		void RefreshPaneUI(size_t i);
 		void UpdateColumns(size_t i);
@@ -403,12 +417,19 @@ namespace fb {
 		void on_items_removed(const bit_array&, t_size, t_size) override { PlaylistChanged(); }
 		void on_items_modified(const bit_array&) override { PlaylistChanged(); }
 		void on_items_replaced(const bit_array&, const pfc::list_base_const_t<playlist_callback::t_on_items_replaced_entry>&) override { PlaylistChanged(); }
-		void on_playlist_switch() override { if (m_cfg.source != Source::Library && !m_sending) ScheduleRebuild(); }
-		void PlaylistChanged() { if (EffectiveSource() == Source::Playlist && !m_sending) ScheduleRebuild(); }
-		// Changes come in bursts (tag edits, scans), so a rebuild waits for them to settle. Not when the panes
-		// are still empty, though: at startup the library arrives after the panel is created, and showing it
-		// at once matters more than saving a second rebuild.
-		void ScheduleRebuild() { if (m_hWnd) SetTimer(TIMER_REBUILD, m_model.trackCount() == 0 ? USER_TIMER_MINIMUM : 400); }
+		void on_playlist_switch() override { if (m_cfg.source != Source::Library && !m_sending) ScheduleRebuild(kPlaylistRebuildDelay); }
+		void PlaylistChanged() { if (EffectiveSource() == Source::Playlist && !m_sending) ScheduleRebuild(kPlaylistRebuildDelay); }
+		// Library changes come in bursts (tag edits, scans), so a rebuild waits for them to settle. Playlist
+		// changes are mostly one edit made of a few calls (another panel replacing a playlist: clear, then
+		// add), so they only wait long enough to come together and the panes follow at once. Nothing waits
+		// while the panes are still empty: at startup the library arrives after the panel is created, and
+		// showing it at once matters more than saving a second rebuild.
+		static constexpr UINT kLibraryRebuildDelay = 400, kPlaylistRebuildDelay = 30;
+		void ScheduleRebuild(UINT delay = kLibraryRebuildDelay) {
+			if (!m_hWnd) return;
+			if (m_model.trackCount() > 0) SetTimer(TIMER_REBUILD, delay);
+			else if (!m_rebuildPosted) m_rebuildPosted = PostMessage(WM_FB_REBUILD_NOW) != FALSE;
+		}
 		static pfc::string8 SortPatternOf(const PaneConfig& pc);
 		// Filters and search of the current source, kept alive so time-dependent queries (DURING LAST ...)
 		// can tell us when their result changes; m_alive lets their callback ignore a closed panel.

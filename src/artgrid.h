@@ -24,7 +24,7 @@ namespace fb {
 		virtual ui_element_instance_callback::ptr artCallback() = 0;
 		virtual bool artKeyDown(UINT) { return false; }       // true: key handled by the host (pane shortcuts)
 		virtual void artFocusChanged(bool) {}                 // the grid got (true) or lost (false) the keyboard focus
-		virtual void artZoom(int) {}                          // Ctrl+mouse wheel: +1 larger, -1 smaller
+		virtual void artZoom(int, bool) {}                    // Ctrl+mouse wheel: +1 larger, -1 smaller; fine: Ctrl+Shift, 1% steps
 	};
 
 	class CArtGrid : public CWindowImpl<CArtGrid> {
@@ -182,7 +182,7 @@ namespace fb {
 		std::vector<HBITMAP> m_cache;     // per item; NULL = not loaded, (HBITMAP)1 = no art
 		std::vector<char> m_requested;
 
-		std::thread m_thread;
+		std::vector<std::thread> m_threads;   // cover decoders, all taking jobs from m_queue (visible covers first)
 		std::mutex m_mutex;
 		std::condition_variable m_cv;
 		std::vector<Job> m_queue;

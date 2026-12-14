@@ -230,7 +230,9 @@ namespace fb {
 			const int panelW = std::max(1, fullW - 2 * margin);
 			m_cols = std::max(1, panelW / block);
 			m_itemW = std::max(10, std::min(block, panelW));
-			m_left = margin + std::max(0, (panelW - m_cols * m_itemW) / 2);
+			// centred in what is visible, left of the scrollbar, so the grid doesn't lean to the right
+			// (the columns still fit as if the scrollbar sat in the margin, so it never overlaps a cover)
+			m_left = std::max(0, (content.Width() - m_cols * m_itemW) / 2);
 		};
 		switch (m_mode) {
 		case Display::ArtRight:
@@ -405,11 +407,12 @@ namespace fb {
 	BOOL CArtGrid::OnMouseWheel(UINT flags, short delta, CPoint) {
 		TipRemove();
 		if (flags & MK_CONTROL) {
-			// Ctrl+wheel: album art size, one step per wheel notch
+			// Ctrl+wheel: album art size, one step per wheel notch; with Shift too, fine steps (to fit
+			// an exact number of columns)
 			m_wheel += delta;
 			const int steps = m_wheel / WHEEL_DELTA;
 			m_wheel -= steps * WHEEL_DELTA;
-			if (steps) m_host->artZoom(steps);
+			if (steps) m_host->artZoom(steps, (flags & MK_SHIFT) != 0);
 			return TRUE;
 		}
 		m_wheel = 0;
@@ -618,8 +621,17 @@ namespace fb {
 		TipRemove();
 		SetFocus();
 		int hit = HitTest(pt);
-		if (hit < 0) return;
 		const size_t n = m_host->artCount();
+		if (hit < 0) {
+			// a plain click on empty space clears the selection, so the pane passes on everything (as
+			// clicking empty space in a list pane does); Ctrl and Shift clicks there leave it alone
+			if (!(flags & (MK_CONTROL | MK_SHIFT)) && std::find(m_sel.begin(), m_sel.end(), (char)1) != m_sel.end()) {
+				m_sel.assign(n, 0);
+				Invalidate();
+				Notify();
+			}
+			return;
+		}
 		if (m_sel.size() != n) m_sel.assign(n, 0);
 		if (flags & MK_SHIFT) {
 			if (!(flags & MK_CONTROL)) m_sel.assign(n, 0);
@@ -822,7 +834,7 @@ namespace fb {
 			for (auto& a : nearby) queue.push_back(a);
 			m_queue.swap(queue);
 		}
-		if (changed) m_cv.notify_one();
+		if (changed) m_cv.notify_all();   // several decoders may be waiting
 	}
 
 	LRESULT CArtGrid::OnArtLoaded(UINT, WPARAM, LPARAM lp) {
@@ -840,20 +852,25 @@ namespace fb {
 	}
 
 	void CArtGrid::StartWorker() {
-		if (m_thread.joinable()) return;
+		if (!m_threads.empty()) return;
 		m_stop = false;
-		m_thread = std::thread([this] { WorkerMain(); });
+		// a cover takes ~5 ms to decode and a screenful is dozens of them, so several decoders share
+		// the queue; leave a core for foobar2000 itself
+		const unsigned cores = std::thread::hardware_concurrency();
+		const unsigned n = std::max(1u, std::min(4u, cores > 1 ? cores - 1 : 1u));
+		for (unsigned k = 0; k < n; ++k) m_threads.emplace_back([this] { WorkerMain(); });
 	}
 
 	void CArtGrid::StopWorker() {
-		if (!m_thread.joinable()) return;
+		if (m_threads.empty()) return;
 		{
 			std::lock_guard<std::mutex> lock(m_mutex);
 			m_stop = true;
 			m_queue.clear();
 		}
 		m_cv.notify_all();
-		m_thread.join();
+		for (auto& t : m_threads) t.join();
+		m_threads.clear();
 	}
 
 	static HBITMAP decodeScaled(IWICImagingFactory* wic, const void* data, size_t size, int box) {

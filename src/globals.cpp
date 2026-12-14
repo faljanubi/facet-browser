@@ -199,6 +199,105 @@ namespace fb {
 	}
 	void wipeSearchHistory() { cfg_history = ""; }
 
+	// ---------------------------------------------------------------- settings files
+
+	static const char kSettingsHeader[] = "Facet Browser settings";
+	static const char* const kSecColumns = "[Columns]";
+	static const char* const kSecFilters = "[Filters]";
+	static const char* const kSecStats = "[Custom statistics]";
+	static const char* const kSecSelpl = "[Selection playlist]";
+	static const char* const kSecSort = "[Sort pattern]";
+	static const char* const kSecStyle = "[Statistics style]";
+
+	static pfc::string8 oneLine(const char* s) {
+		pfc::string8 x = s;
+		x.replace_char('\t', ' '); x.replace_char('\n', ' '); x.replace_char('\r', ' ');
+		return x;
+	}
+
+	pfc::string8 exportSettings(const char* selectionPlaylist, const char* sortPattern, const char* statStyle) {
+		pfc::string8 s;
+		const char* nl = "\r\n";
+		s << kSettingsHeader << nl;
+		s << "# Exported from Facet Browser for foobar2000. Import it in Preferences > Media Library > Facet Browser." << nl;
+		s << "# Columns and filters: name<TAB>pattern. Custom statistics: name<TAB>Total|Average|Lowest|Highest<TAB>pattern." << nl;
+		s << nl << kSecColumns << nl;
+		for (auto& c : getColumns()) { s << oneLine(c.name); s.add_byte(kSep); s << oneLine(c.pattern) << nl; }
+		s << nl << kSecFilters << nl;
+		for (auto& f : getFilters()) { s << oneLine(f.name); s.add_byte(kSep); s << oneLine(f.query) << nl; }
+		s << nl << kSecStats << nl;
+		for (auto& c : getCustomStats()) { s << oneLine(c.name); s.add_byte(kSep); s << combineName(c.combine); s.add_byte(kSep); s << oneLine(c.pattern) << nl; }
+		s << nl << kSecSelpl << nl << oneLine(selectionPlaylist) << nl;
+		s << nl << kSecSort << nl << oneLine(sortPattern) << nl;
+		s << nl << kSecStyle << nl << oneLine(statStyle) << nl;
+		return s;
+	}
+
+	bool parseSettings(const char* text, ImportedSettings& out, pfc::string8& error) {
+		out = ImportedSettings();
+		if (strncmp(text, "\xEF\xBB\xBF", 3) == 0) text += 3;   // UTF-8 BOM (e.g. saved by an editor)
+		// lines, without their \r
+		std::vector<pfc::string8> lines;
+		for (const char* p = text; *p;) {
+			const char* e = strchr(p, '\n');
+			size_t len = e ? (size_t)(e - p) : strlen(p);
+			size_t l = len;
+			if (l && p[l - 1] == '\r') --l;
+			lines.emplace_back(p, l);
+			if (!e) break;
+			p = e + 1;
+		}
+		if (lines.empty() || strcmp(lines[0], kSettingsHeader) != 0) {
+			error = "This is not a Facet Browser settings file (its first line should be \"Facet Browser settings\").";
+			return false;
+		}
+		const char* section = "";
+		for (size_t i = 1; i < lines.size(); ++i) {
+			const pfc::string8& line = lines[i];
+			if (line.is_empty() || line[0] == '#') continue;
+			if (line == kSecColumns) { section = kSecColumns; out.hasColumns = true; continue; }
+			if (line == kSecFilters) { section = kSecFilters; out.hasFilters = true; continue; }
+			if (line == kSecStats) { section = kSecStats; out.hasStats = true; continue; }
+			if (line == kSecSelpl) { section = kSecSelpl; out.hasSelpl = true; continue; }
+			if (line == kSecSort) { section = kSecSort; out.hasSort = true; continue; }
+			if (line == kSecStyle) { section = kSecStyle; out.hasStyle = true; continue; }
+			const char* t1 = strchr(line, kSep);
+			if (section == kSecColumns || section == kSecFilters) {
+				if (!t1 || t1 == line.c_str()) continue;   // no name: skip
+				pfc::string8 name(line.c_str(), t1 - line.c_str());
+				if (section == kSecColumns) out.columns.push_back({ name, t1 + 1 });
+				else out.filters.push_back({ name, t1 + 1 });
+			} else if (section == kSecStats) {
+				const char* t2 = t1 ? strchr(t1 + 1, kSep) : nullptr;
+				if (!t2 || t1 == line.c_str()) continue;
+				StatDef d;
+				d.name.set_string(line.c_str(), t1 - line.c_str());
+				const pfc::string8 comb(t1 + 1, t2 - (t1 + 1));
+				for (uint32_t c = 0; c < (uint32_t)Combine::Count; ++c) if (pfc::stricmp_ascii(comb, combineName((Combine)c)) == 0) d.combine = (Combine)c;
+				d.pattern = t2 + 1;
+				if (out.stats.size() < kMaxCustomStats) out.stats.push_back(d);
+			}
+			else if (section == kSecSelpl) out.selpl = line;
+			else if (section == kSecSort) out.sort = line;
+			else if (section == kSecStyle) out.style = line;
+		}
+		if (!(out.hasColumns || out.hasFilters || out.hasStats || out.hasSelpl || out.hasSort || out.hasStyle)) {
+			error = "The file has no settings in it.";
+			return false;
+		}
+		return true;
+	}
+
+	void applySettings(const ImportedSettings& s) {
+		if (s.hasColumns) setColumns(s.columns);
+		if (s.hasFilters) setFilters(s.filters);
+		if (s.hasStats) setCustomStats(s.stats);
+		if (s.hasSelpl && !s.selpl.is_empty()) setSelectionPlaylist(s.selpl);
+		if (s.hasSort && !s.sort.is_empty()) setSortPattern(s.sort);
+		if (s.hasStyle) setStatStyle(s.style);
+		notifyGlobalsChanged();
+	}
+
 	static std::vector<IGlobalsListener*> g_listeners;
 	void registerListener(IGlobalsListener* l) { g_listeners.push_back(l); }
 	void unregisterListener(IGlobalsListener* l) { g_listeners.erase(std::remove(g_listeners.begin(), g_listeners.end(), l), g_listeners.end()); }

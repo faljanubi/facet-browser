@@ -1,6 +1,6 @@
 # Facet Browser for foobar2000
 
-**Version 1.3.6** · Created by **Faris Aljanubi** · Licence: [GPL-3.0](LICENSE) · **[Documentation](https://faljanubi.github.io/facet-browser/)**
+**Version 1.4.0** · Created by **Faris Aljanubi** · Licence: [GPL-3.0](LICENSE) · **[Documentation](https://faljanubi.github.io/facet-browser/)**
 
 ![Facet Browser in foobar2000's dark mode](docs/screenshots/dark.png)
 
@@ -35,7 +35,7 @@ and colour scheme. It is an independent reimplementation and contains no code fr
   one that is not displayed, ascending or descending.
 - **Display** (header › *Display*): Columns, or Album art with bottom labels, right labels or
   no labels; summary item on/off; Front, Back, Disc or Artist art; album art size per pane
-  (*Larger art* / *Smaller art*, or Ctrl+mouse wheel over the pane).
+  (*Larger art* / *Smaller art*, or Ctrl+mouse wheel over the pane; with Shift too for fine steps).
 - **Toolbar** (bottom or top): **Source** (Library, Playlist, Automatic), **Filter** (your saved
   queries, optionally several at once), **Search** with history, the **action** button with
   its menu, and **?** for query syntax help. Each item can be hidden (right-click the toolbar).

@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.4.0 (2026-12-14)
+
+### New
+
+- **Export...** and **Import...** on the *Preferences › Media Library › Facet Browser* page save
+  your columns, filters, custom statistics, selection playlist, sort pattern and statistics
+  style to a text file and load them in another foobar2000 setup. Requested by ASopH
+
+### Changed
+
+- **Ctrl+Shift+mouse wheel** over an album art pane changes the art size in fine steps of 1%, so
+  you can fit an exact number of columns. Ctrl+mouse wheel still changes it in steps of 10%.
+  Requested by dreampillet
+- A pane whose source is a playlist follows changes to that playlist at once. It used to wait
+  0.4 s, which showed when one Facet Browser fills the playlist another one browses. Changes to
+  the library still wait for a burst of edits to settle. Reported by dreampillet
+- Faster start: album art is decoded on several threads, so a screenful of covers appears about
+  twice as fast, and the panes are filled as soon as foobar2000 has loaded the library
+- Clicking empty space in an album art pane clears its selection, so the pane passes on all its
+  tracks, as clicking empty space in a list pane does. Requested by dreampillet
+
+### Fixed
+
+- With a *Random* or *Shuffle* playback order, starting playback from Facet Browser (double-click,
+  Enter, or an action that starts playing) now starts on a random one of the tracks, as in
+  Facets, instead of always the first. Reported by dreampillet
+- Album art grids are centred in the visible part of the pane. They were centred on the width
+  including the scrollbar, so they leaned slightly to the right. Reported by dreampillet
+- After switching between light and dark mode, the toolbar buttons kept the old theme's colours
+  until foobar2000 was restarted
+
 ## 1.3.6 (2026-12-10)
 
 ### New

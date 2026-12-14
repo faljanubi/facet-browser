@@ -97,3 +97,24 @@ then by album release date, then by track order.
 
 **Reset page** at the bottom of the window restores the defaults of the page you're on (custom
 statistics: none).
+
+## Settings file
+
+**Export...** and **Import...** on the *Facet Browser* page move your settings to another
+foobar2000 setup, or keep a copy of them.
+
+- **Export...** saves the column definitions, filters, custom statistics, the selection playlist
+  name, the sort pattern and the statistics style to a text file. The three fields on the page
+  go in as they're shown, applied or not.
+- **Import...** loads such a file. It shows what the file holds and asks before replacing
+  anything; open panels follow at once. Settings the file doesn't have stay as they are.
+
+The file is plain text you can edit: one `[Section]` per setting, and in the lists one
+definition per line as `name<TAB>pattern` (custom statistics: `name<TAB>Total<TAB>pattern`,
+with *Total*, *Average*, *Lowest* or *Highest*). Lines starting with `#` are ignored.
+
+What each panel shows (its panes, their columns, statistics, sorting and display) isn't in the
+file: it's stored with the panel in foobar2000's layout. To move it too, use foobar2000's own
+theme files: *Preferences › Display › Default User Interface › Export Theme* on one setup and
+*Import Theme* on the other. Import the settings file as well, so the panes find the columns
+they use.

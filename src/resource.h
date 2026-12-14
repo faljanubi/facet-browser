@@ -33,3 +33,7 @@
 #define IDC_GRP_STATS       1043
 #define IDC_LBL_STATSTYLE   1044
 #define IDC_STATSTYLE       1045
+#define IDC_GRP_FILE        1046
+#define IDC_EXPORT          1047
+#define IDC_IMPORT          1048
+#define IDC_LBL_FILE        1049

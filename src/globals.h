@@ -43,6 +43,21 @@ namespace fb {
 	pfc::string8 getStatStyle();
 	void setStatStyle(const char* s);
 
+	// Settings files (Preferences > Facet Browser > Export / Import): the definitions above as plain text,
+	// one "[Section]" per setting, so they can be moved to another foobar2000 setup.
+	pfc::string8 exportSettings(const char* selectionPlaylist, const char* sortPattern, const char* statStyle);
+	struct ImportedSettings {
+		bool hasColumns = false, hasFilters = false, hasStats = false, hasSelpl = false, hasSort = false, hasStyle = false;
+		std::vector<ColumnDef> columns;
+		std::vector<FilterDef> filters;
+		std::vector<StatDef> stats;
+		pfc::string8 selpl, sort, style;
+	};
+	// Reads a settings file's text; false (with a reason) if it isn't one.
+	bool parseSettings(const char* text, ImportedSettings& out, pfc::string8& error);
+	// Replaces the settings the file has (sections it lacks stay as they are) and tells the panels.
+	void applySettings(const ImportedSettings& s);
+
 	std::vector<pfc::string8> getSearchHistory();
 	void addSearchHistory(const char* s);
 	void wipeSearchHistory();

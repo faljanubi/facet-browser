@@ -181,7 +181,7 @@ first. Text is sorted naturally, so *Disc 2* comes before *Disc 10*.
 | **Album art (no labels)** | Covers only |
 | **Summary item** | Show or hide the *All (n ...)* row |
 | **Front / Back / Disc / Artist** | Which picture the album art views use |
-| **Larger art / Smaller art** | Album art size for this pane; Ctrl+mouse wheel over the pane does the same |
+| **Larger art / Smaller art** | Album art size for this pane; Ctrl+mouse wheel over the pane does the same. Ctrl+Shift+mouse wheel changes it in fine steps of 1%, to fit an exact number of columns |
 | **Reset art size** | Back to the default size |
 
 Each pane remembers its own size. Changing it redraws the covers on screen sharp at the new

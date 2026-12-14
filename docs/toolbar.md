@@ -97,6 +97,9 @@ selection playlist, keep playing playlist*, which doesn't restart playback. The 
 and *new autoplaylist* actions still need a double-click, so a click doesn't create a playlist.
 *Play* also needs a double-click, so a click doesn't restart playback.
 
+With foobar2000's playback order set to *Random* or one of the *Shuffle* modes, the actions
+that start playback start on a random one of the tracks instead of the first, as in Facets.
+
 With *Run on single click* and one of the *Send to selection playlist* actions, the selection
 playlist also **follows your library**, as in Facets: when tracks are added, deleted, moved,
 converted or retagged, the playlist is brought up to date with your selection without a click.
