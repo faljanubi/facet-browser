@@ -1,6 +1,6 @@
 # Facet Browser for foobar2000
 
-**Version 1.4.0** · Created by **Faris Aljanubi** · Licence: [GPL-3.0](LICENSE) · **[Documentation](https://faljanubi.github.io/facet-browser/)**
+**Version 1.4.1** · Created by **Faris Aljanubi** · Licence: [GPL-3.0](LICENSE) · **[Documentation](https://faljanubi.github.io/facet-browser/)**
 
 ![Facet Browser in foobar2000's dark mode](docs/screenshots/dark.png)
 

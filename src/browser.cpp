@@ -99,8 +99,9 @@ namespace fb {
 		const bool arrow = subItem == 0 && hasChildren && hasChildren(item);
 		CRect textRc = rc;
 		if (arrow) textRc.right = std::max(textRc.left, textRc.right - MulDiv(14, GetDPI().cx, 96));
-		const pfc::string8 markup = markupText ? markupText(item, subItem) : pfc::string8();
-		if (!markup.is_empty()) RenderMarkup(markup, subItem, GetItemTextRectHook(item, subItem, textRc), dc, IsItemSelected(item));
+		bool markers = false, brackets = false;
+		const pfc::string8 markup = markupText ? markupText(item, subItem, markers, brackets) : pfc::string8();
+		if (!markup.is_empty()) RenderMarkup(markup, subItem, GetItemTextRectHook(item, subItem, textRc), dc, IsItemSelected(item), markers, brackets);
 		else __super::RenderSubItemText(item, subItem, textRc, update, dc, allowColors);
 		if (arrow) {
 			CRect a(textRc.right, rc.top, rc.right, rc.bottom);
@@ -147,19 +148,32 @@ namespace fb {
 		return RGB(v & 0xFF, (v >> 8) & 0xFF, (v >> 16) & 0xFF);
 	}
 
-	void CPaneList::RenderMarkup(const pfc::string8& text, size_t subItem, const CRect& rc, CDCHandle dc, bool selected) {
-		struct Seg { std::wstring s; int level; COLORREF colour; int width; };
+	// markers: the text has dim/highlight markers and colour codes; brackets: text in brackets is dimmed (Facets).
+	void CPaneList::RenderMarkup(const pfc::string8& text, size_t subItem, const CRect& rc, CDCHandle dc, bool selected, bool markers, bool brackets) {
+		struct Seg { std::wstring s; int level; COLORREF colour; bool bracket; int width; };
 		std::vector<Seg> segs;
 		int level = 0;
+		int depth = 0;   // brackets open
 		COLORREF colour = CLR_INVALID;   // from $rgb() and the like; CLR_INVALID: the normal text colour
 		std::string cur;
 		auto flush = [&] {
 			if (cur.empty()) return;
-			segs.push_back({ std::wstring(pfc::stringcvt::string_wide_from_utf8(cur.c_str()).get_ptr()), level, colour, 0 });
+			segs.push_back({ std::wstring(pfc::stringcvt::string_wide_from_utf8(cur.c_str()).get_ptr()), level, colour, depth > 0, 0 });
 			cur.clear();
 		};
 		for (const char* c = text.c_str(); *c; ++c) {
-			if (*c == '\x03') {
+			if (brackets && (*c == '(' || *c == '[' || *c == '{')) {
+				if (depth == 0) flush();
+				++depth;
+				cur.push_back(*c);
+			}
+			else if (brackets && depth > 0 && (*c == ')' || *c == ']' || *c == '}')) {
+				cur.push_back(*c);
+				if (depth == 1) flush();
+				--depth;
+			}
+			else if (!markers) cur.push_back(*c);
+			else if (*c == '\x03') {
 				// \x03BBGGRR\x03, \x03BBGGRR|BBGGRR\x03 (the second for selected rows), \x03\x03 = normal again
 				flush();
 				const char* e = strchr(c + 1, '\x03');
@@ -185,6 +199,7 @@ namespace fb {
 		auto colorFor = [&](const Seg& sg) {
 			const COLORREF base = sg.colour != CLR_INVALID ? sg.colour : tx;
 			const int l = sg.level;
+			if (sg.bracket) return blend(base, bk, std::max(kBracketDimPct, l < 0 ? dimPct[std::min(3, -l)] : 0));
 			return l < 0 ? blend(base, bk, dimPct[std::min(3, -l)]) : l > 0 ? blend(base, hl, hlPct[std::min(3, l)]) : base;
 		};
 		int total = 0;
@@ -643,7 +658,7 @@ namespace fb {
 				pane.list->columnDragged = [this, i](size_t from, size_t to) { PostMessage(WM_FB_COLUMN_DRAGGED, (WPARAM)i, MAKELPARAM(from, to)); };
 				pane.list->middleClick = [this, i](size_t row) { return OnPaneMiddleClick(i, row); };
 				pane.list->isSummary = [this, i](size_t row) { return IsSummaryRow(i, row); };
-				pane.list->markupText = [this, i](size_t row, size_t col) { return MarkupText(i, row, col); };
+				pane.list->markupText = [this, i](size_t row, size_t col, bool& markers, bool& brackets) { return MarkupText(i, row, col, markers, brackets); };
 			}
 			UpdateColumns(i);
 		}
@@ -1987,14 +2002,18 @@ namespace fb {
 		return m_model.statText(st, *it, index);
 	}
 
-	pfc::string8 CFacetBrowser::MarkupText(size_t i, size_t row, size_t col) {
+	pfc::string8 CFacetBrowser::MarkupText(size_t i, size_t row, size_t col, bool& markers, bool& brackets) {
+		markers = brackets = false;
 		if (i >= m_panes.size()) return "";
 		const auto& spec = m_panes[i].spec;
 		if (col < spec.columns.size()) {
-			if (!spec.columns[col].markers) return "";
+			// values (and the "All (...)" label) are shown with the text in brackets dimmed, as in Facets
 			pfc::string8 t = CellText(i, row, col);
-			return hasMarkup(t) ? t : pfc::string8();
+			markers = spec.columns[col].markers && hasMarkup(t);
+			brackets = hasBracket(t);
+			return markers || brackets ? t : pfc::string8();
 		}
+		markers = true;
 		return StyledStat(i, row, col);
 	}
 

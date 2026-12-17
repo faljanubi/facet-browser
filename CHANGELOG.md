@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.1 (2026-12-17)
+
+### Changed
+
+- Text in brackets is drawn dimmed, as in Facets: *Song (Live)*, *Album [Deluxe Edition]*, and
+  the count in *All (12 albums)*, in list panes and album art captions. Reported by Stanislav
+  (zrnovish-pixel)
+
 ## 1.4.0 (2026-12-14)
 
 ### New

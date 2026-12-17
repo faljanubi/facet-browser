@@ -97,6 +97,10 @@ A `|` inside a function's brackets or in `'quoted'` text is plain text.
 
 ### Dim and highlight
 
+As in Facets, text in brackets is drawn dimmed: *Song (Live)*, *Album [Deluxe Edition]*,
+*{Bonus}*, and the count in *All (12 albums)*. This works in every column and in album art
+captions; nothing needs to be set up.
+
 As in foobar2000's playlist view, text between `<` and `>` is drawn dimmed and text between
 `>` and `<` highlighted. Repeat them for a stronger effect (`<<<very dim>>>`). The markers are
 ignored when sorting, so the group entries above sort among the values they stand for.

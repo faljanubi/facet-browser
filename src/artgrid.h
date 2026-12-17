@@ -1,6 +1,7 @@
 #pragma once
 #include "config.h"
 #include "typefind.h"
+#include "brackets.h"
 
 // Album art display of a facet pane: a header (same columns as the list view) above a
 // scrollable grid of covers. Labels can be below the covers, to their right, or hidden.
@@ -12,6 +13,7 @@ namespace fb {
 	public:
 		virtual size_t artCount() = 0;                          // items, including the summary item
 		virtual std::vector<pfc::string8> artLines(size_t idx) = 0;   // label lines
+		virtual size_t artKeyLines() { return 1; }               // label lines that are values (the rest: statistics)
 		virtual metadb_handle_ptr artTrack(size_t idx) = 0;     // representative track, null for none
 		virtual bool artIsSummary(size_t idx) = 0;
 		virtual void artSelectionChanged() = 0;

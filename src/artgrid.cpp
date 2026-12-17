@@ -422,6 +422,26 @@ namespace fb {
 
 	// ---------------------------------------------------------------- painting
 
+	// One caption line with the text in brackets dimmed (Facets). align: DT_LEFT or DT_CENTER; text that
+	// doesn't fit starts at the left and ends in "...", like DrawText with DT_END_ELLIPSIS.
+	static void DrawBracketText(CDCHandle dc, const std::wstring& text, const CRect& rc, UINT align, COLORREF normal, COLORREF dim) {
+		auto runs = splitBrackets(text);
+		std::vector<int> widths;
+		int total = 0;
+		for (auto& run : runs) {
+			CSize sz; dc.GetTextExtent(run.text.c_str(), (int)run.text.size(), &sz);
+			widths.push_back(sz.cx); total += sz.cx;
+		}
+		int x = rc.left;
+		if ((align & DT_CENTER) && total < rc.Width()) x = rc.left + (rc.Width() - total) / 2;
+		for (size_t k = 0; k < runs.size() && x < rc.right; ++k) {
+			dc.SetTextColor(runs[k].dim ? dim : normal);
+			CRect r(x, rc.top, rc.right, rc.bottom);
+			dc.DrawText(runs[k].text.c_str(), (int)runs[k].text.size(), r, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+			x += widths[k];
+		}
+	}
+
 	void CArtGrid::OnPaint(CDCHandle) {
 		CPaintDC pdc(*this);
 		CRect content = ContentRect();
@@ -480,12 +500,19 @@ namespace fb {
 			}
 			if (m_mode != Display::ArtNone) {
 				auto lines = m_host->artLines(i);
+				const size_t keyLines = m_host->artKeyLines();
 				UINT align;
 				const CRect text = LabelRect(item, art, lines.size(), align);
 				for (size_t l = 0; l < lines.size(); ++l) {
 					CRect r(text.left, text.top + (int)l * m_lineH, text.right, text.top + (int)(l + 1) * m_lineH);
-					dc.SetTextColor(sel ? selFg : (l == 0 ? fg : mix(bg, fg, 65)));
-					dc.DrawText(pfc::stringcvt::string_wide_from_utf8(lines[l]), -1, r, align | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+					const COLORREF colour = sel ? selFg : (l == 0 ? fg : mix(bg, fg, 65));
+					const std::wstring w(pfc::stringcvt::string_wide_from_utf8(lines[l]).get_ptr());
+					if (l < keyLines && hasBracket(lines[l].c_str()))
+						DrawBracketText(dc.m_hDC, w, r, align, colour, mix(colour, sel ? selBg : bg, kBracketDimPct));
+					else {
+						dc.SetTextColor(colour);
+						dc.DrawText(w.c_str(), (int)w.size(), r, align | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+					}
 				}
 			}
 			if (focused && i == m_focus) {

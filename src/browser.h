@@ -3,6 +3,7 @@
 #include "globals.h"
 #include "model.h"
 #include "artgrid.h"
+#include "brackets.h"
 
 namespace fb {
 
@@ -16,7 +17,9 @@ namespace fb {
 		std::function<bool(size_t)> isSummary;     // row is the "All (...)" item
 		std::function<bool(CPoint)> isSplitterZone;   // screen point is on/next to a pane divider
 		std::function<void(int, int)> columnResized;   // the user dragged or double-clicked a column divider: column, its width before
-		std::function<pfc::string8(size_t, size_t)> markupText;   // cell text with dim/highlight markers, or "" to draw normally
+		// cell text to draw with RenderMarkup, or "" to draw normally; sets markers (dim/highlight markers and
+		// colour codes in the text) and brackets (text in brackets dimmed, as in Facets)
+		std::function<pfc::string8(size_t, size_t, bool& markers, bool& brackets)> markupText;
 		std::function<void(bool)> focusChanged;      // got (true) or lost (false) the keyboard focus
 		std::function<void(size_t, size_t)> columnDragged;   // a column title was dragged from one position to another
 		std::function<bool(size_t)> middleClick;     // middle click on a row; false: not used, the list scrolls by middle-dragging
@@ -67,7 +70,7 @@ namespace fb {
 			return 0;
 		}
 		int m_trackColumn = -1, m_trackWidth = -1;
-		void RenderMarkup(const pfc::string8& text, size_t subItem, const CRect& rc, CDCHandle dc, bool selected);
+		void RenderMarkup(const pfc::string8& text, size_t subItem, const CRect& rc, CDCHandle dc, bool selected, bool markers, bool brackets);
 		void OnMButtonDown(UINT flags, CPoint pt);
 		// Type-to-find, done here instead of by libPPUI: the summary item is skipped, and the time between
 		// keys is measured from when they were pressed, so a slow update of the other panes doesn't
@@ -205,6 +208,7 @@ namespace fb {
 			bool dead = false;   // set when its pane was removed; the grid may still be unwinding a message
 			size_t artCount() override { return dead ? 0 : owner->RowCount(pane); }
 			std::vector<pfc::string8> artLines(size_t i) override { if (dead) return {}; return owner->ArtLines(pane, i); }
+			size_t artKeyLines() override { return dead || pane >= owner->m_panes.size() ? 0 : owner->m_panes[pane].spec.columns.size(); }
 			metadb_handle_ptr artTrack(size_t i) override { if (dead) return nullptr; return owner->ArtTrack(pane, i); }
 			bool artIsSummary(size_t i) override { return !dead && owner->IsSummaryRow(pane, i); }
 			void artSelectionChanged() override { if (!dead) owner->OnPaneSelectionChanged(pane); }
@@ -338,9 +342,10 @@ namespace fb {
 		bool IsSummaryRow(size_t pane, size_t row) const;
 		const FacetItem* RowItem(size_t pane, size_t row) const;
 		pfc::string8 CellText(size_t pane, size_t row, size_t col) const;
-		// What a list cell draws when it has markers or colours ("" = its plain text): key columns
-		// whose pattern uses them, and statistics with a Statistics style (Preferences).
-		pfc::string8 MarkupText(size_t pane, size_t row, size_t col);
+		// What a list cell draws when it has markers, colours or brackets ("" = its plain text): key columns
+		// whose pattern uses markers or whose text has brackets (dimmed, as in Facets), and statistics
+		// with a Statistics style (Preferences).
+		pfc::string8 MarkupText(size_t pane, size_t row, size_t col, bool& markers, bool& brackets);
 		pfc::string8 StyledStat(size_t pane, size_t row, size_t col);
 		void LoadStatStyle();
 		titleformat_object::ptr m_statStyle;

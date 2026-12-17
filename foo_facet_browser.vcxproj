@@ -105,6 +105,7 @@
     <ClInclude Include="src\browser.h" />
     <ClInclude Include="src\globals.h" />
     <ClInclude Include="src\typefind.h" />
+    <ClInclude Include="src\brackets.h" />
     <ClInclude Include="src\resource.h" />
   </ItemGroup>
   <ItemGroup>
