@@ -209,7 +209,7 @@ namespace fb {
 			size_t artCount() override { return dead ? 0 : owner->RowCount(pane); }
 			std::vector<pfc::string8> artLines(size_t i) override { if (dead) return {}; return owner->ArtLines(pane, i); }
 			size_t artKeyLines() override { return dead || pane >= owner->m_panes.size() ? 0 : owner->m_panes[pane].spec.columns.size(); }
-			metadb_handle_ptr artTrack(size_t i) override { if (dead) return nullptr; return owner->ArtTrack(pane, i); }
+			metadb_handle_list artTracks(size_t i) override { if (dead) return {}; return owner->ArtTracks(pane, i); }
 			bool artIsSummary(size_t i) override { return !dead && owner->IsSummaryRow(pane, i); }
 			void artSelectionChanged() override { if (!dead) owner->OnPaneSelectionChanged(pane); }
 			void artAction(size_t) override { if (!dead) owner->RunItemAction(pane); }
@@ -369,7 +369,7 @@ namespace fb {
 		pfc::string8 SummaryLabel(size_t pane, size_t col) const;
 		void CountDistinct(size_t pane);
 		std::vector<pfc::string8> ArtLines(size_t pane, size_t row);
-		metadb_handle_ptr ArtTrack(size_t pane, size_t row);
+		metadb_handle_list ArtTracks(size_t pane, size_t row);
 
 		// menus
 		void ShowPaneMenu(size_t pane, CWindow wnd, CPoint pt, bool onHeader);

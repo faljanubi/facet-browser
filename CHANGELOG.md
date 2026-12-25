@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Album art panes follow foobar2000's group cover rule for front, back, disc and artist.
+  If every track of the item shares one folder and one date, the tile uses the first track's
+  art. If any track is in another folder or has another date, the tile uses that type's
+  search patterns from Preferences › Display › Album art, looking in the common folder.
+  If the common folder has no match, the first track is queried. Later track images are
+  not opened.
+- When an item has no cover, album art panes show foobar2000's stub image, as the album art
+  viewer does.
+
 ## 1.4.1 (2026-12-17)
 
 ### Changed

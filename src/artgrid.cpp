@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "artgrid.h"
+#include <helpers/create_directory_helper.h>
 
 namespace fb { void paintHeaderDividers(HWND header, HDC dc); bool needsOwnDarkDrawing(); LRESULT customDrawDarkHeader(LPNMCUSTOMDRAW cd); }   // browser.cpp
 
@@ -282,6 +283,293 @@ namespace fb {
 
 	static HBITMAP decodeScaled(IWICImagingFactory* wic, const void* data, size_t size, int box);
 
+	static album_art_data::ptr queryArt(const metadb_handle_list& tracks, const GUID& id, abort_callback& abort) {
+		try {
+			auto inst = album_art_manager_v2::get()->open(tracks, pfc::list_single_ref_t<GUID>(id), abort);
+			auto data = inst->query(id, abort);
+			if (data.is_valid()) return data;
+		} catch (...) {}
+		return nullptr;
+	}
+
+	static album_art_data::ptr queryStub(const GUID& id, abort_callback& abort) {
+		try {
+			auto inst = album_art_manager_v2::get()->open_stub(abort);
+			auto data = inst->query(id, abort);
+			if (data.is_valid()) return data;
+		} catch (...) {}
+		return nullptr;
+	}
+
+	static pfc::string8 localPath(const char* path) {
+		pfc::string8 out = path ? path : "";
+		if (out.has_prefix("file://")) out = out.get_ptr() + 7;
+		return out;
+	}
+
+	static pfc::string8 trackFolder(const metadb_handle_ptr& track) {
+		return pfc::io::path::getParent(localPath(track->get_path()));
+	}
+
+	static pfc::string8 trackDate(const metadb_handle_ptr& track) {
+		auto info = track->get_info_ref();
+		if (info.is_empty()) return "";
+		const char* date = info->info().meta_get("date", 0);
+		return date ? date : "";
+	}
+
+	static bool sameText(const char* a, const char* b) {
+		return pfc::stringCompareCaseInsensitive(a, b) == 0;
+	}
+
+	static bool folderEqualsOrInside(const char* folder, const char* parent) {
+		if (sameText(folder, parent)) return true;
+		return pfc::io::path::isInsideDirectory(parent, folder);
+	}
+
+	// Same folder and same date: foobar keeps the first track picture.
+	// Another folder or another date: foobar uses the common folder image.
+	static bool groupIsMixed(const metadb_handle_list& tracks) {
+		if (tracks.get_count() < 2) return false;
+		const pfc::string8 folder0 = trackFolder(tracks[0]);
+		const pfc::string8 date0 = trackDate(tracks[0]);
+		for (t_size i = 1; i < tracks.get_count(); ++i) {
+			if (!sameText(trackFolder(tracks[i]), folder0)) return true;
+			if (!sameText(trackDate(tracks[i]), date0)) return true;
+		}
+		return false;
+	}
+
+	static pfc::string8 commonFolder(const metadb_handle_list& tracks) {
+		pfc::string8 common = trackFolder(tracks[0]);
+		for (t_size i = 1; i < tracks.get_count() && !common.is_empty(); ++i) {
+			const pfc::string8 folder = trackFolder(tracks[i]);
+			while (!common.is_empty() && !folderEqualsOrInside(folder, common))
+				common = pfc::io::path::getParent(common);
+		}
+		return common;
+	}
+
+	static album_art_data::ptr loadCoverFile(const char* path, abort_callback& abort) {
+		try {
+			file::ptr file;
+			filesystem::g_open_read(file, path, abort);
+			const t_filesize size = file->get_size(abort);
+			if (size == 0 || size > 64 * 1024 * 1024) return nullptr;
+			return album_art_data_impl::g_create(file.get_ptr(), (t_size)size, abort);
+		} catch (...) {}
+		return nullptr;
+	}
+
+	static album_art_data::ptr loadFolderImage(const char* folder, const char* name, abort_callback& abort) {
+		const pfc::string8 path = pfc::io::path::combine(folder, name);
+		pfc::string8 native = path;
+		if (!native.has_prefix("file://")) native = pfc::string8("file://") + path;
+		if (!filesystem::g_exists(native, abort) && !filesystem::g_exists(path, abort)) return nullptr;
+		auto data = loadCoverFile(native, abort);
+		if (data.is_valid()) return data;
+		return loadCoverFile(path, abort);
+	}
+
+	static pfc::string8 fileUrl(const char* path) {
+		pfc::string8 native = path ? path : "";
+		if (!native.has_prefix("file://")) native = pfc::string8("file://") + native;
+		return native;
+	}
+
+	static bool isAbsoluteArtPath(const char* path) {
+		if (!path || !*path) return false;
+		if (pfc::strcmp_partial(path, "file://") == 0) return true;
+		if (path[0] == '\\' && path[1] == '\\') return true;
+		return path[1] == ':';
+	}
+
+	static pfc::string8 normalizeArtPath(const char* path) {
+		pfc::string8 in = localPath(path);
+		pfc::string8 out;
+		const char* p = in.get_ptr();
+		if (in.length() >= 2 && in[1] == ':') {
+			out.add_string(p, 2);
+			p += 2;
+		} else if (in.has_prefix("\\\\")) {
+			out = "\\\\";
+			p += 2;
+		}
+		pfc::string_list_impl parts;
+		pfc::string8 cur;
+		for (;; ++p) {
+			if (*p == '\\' || *p == '/' || *p == 0) {
+				if (cur == "..") {
+					if (parts.get_count() > 0) parts.remove_mask(pfc::bit_array_one(parts.get_count() - 1));
+				} else if (!cur.is_empty() && cur != ".") {
+					parts.add_item(cur);
+				}
+				cur.reset();
+				if (*p == 0) break;
+			} else {
+				cur.add_char(*p);
+			}
+		}
+		for (t_size i = 0; i < parts.get_count(); ++i) {
+			if (!out.is_empty() && !out.has_suffix("\\")) out.add_char('\\');
+			out.add_string(parts[i]);
+		}
+		return out;
+	}
+
+	static bool readArtPattern(const GUID& id, pfc::string8& out) {
+		out.reset();
+		static std::mutex sqliteMutex;
+		std::lock_guard<std::mutex> lock(sqliteMutex);
+		HMODULE mod = LoadLibraryW(L"winsqlite3.dll");
+		if (!mod) return false;
+		using open_v2_t = int(__cdecl*)(const char*, void**, int, const char*);
+		using prepare_t = int(__cdecl*)(void*, const char*, int, void**, const char**);
+		using bind_text_t = int(__cdecl*)(void*, int, const char*, int, void(*)(void*));
+		using step_t = int(__cdecl*)(void*);
+		using column_text_t = const unsigned char* (__cdecl*)(void*, int);
+		using finalize_t = int(__cdecl*)(void*);
+		using close_t = int(__cdecl*)(void*);
+		auto open_v2 = (open_v2_t)GetProcAddress(mod, "sqlite3_open_v2");
+		auto prepare = (prepare_t)GetProcAddress(mod, "sqlite3_prepare_v2");
+		auto bind_text = (bind_text_t)GetProcAddress(mod, "sqlite3_bind_text");
+		auto step = (step_t)GetProcAddress(mod, "sqlite3_step");
+		auto column_text = (column_text_t)GetProcAddress(mod, "sqlite3_column_text");
+		auto finalize = (finalize_t)GetProcAddress(mod, "sqlite3_finalize");
+		auto close = (close_t)GetProcAddress(mod, "sqlite3_close");
+		if (!open_v2 || !prepare || !bind_text || !step || !column_text || !finalize || !close) {
+			FreeLibrary(mod);
+			return false;
+		}
+		pfc::string8 db = localPath(core_api::get_profile_path());
+		db.add_string("\\config.sqlite");
+		void* con = nullptr;
+		bool ok = false;
+		if (open_v2(db, &con, 1, nullptr) == 0 && con) {   // SQLITE_OPEN_READONLY
+			pfc::string8 guid = pfc::print_guid(id);
+			for (t_size i = 0; i < guid.length(); ++i) guid.set_char(i, (char)toupper((unsigned char)guid[i]));
+			pfc::string8 key = "albumArt.";
+			key.add_string(guid);
+			key.add_string(".pattern");
+			void* stmt = nullptr;
+			if (prepare(con, "SELECT value FROM configStrings WHERE name=?", -1, &stmt, nullptr) == 0 && stmt) {
+				bind_text(stmt, 1, key, -1, (void(*)(void*))(intptr_t)-1);   // SQLITE_TRANSIENT
+				if (step(stmt) == 100) {   // SQLITE_ROW
+					const unsigned char* value = column_text(stmt, 0);
+					if (value) out = (const char*)value;
+					ok = true;
+				}
+				finalize(stmt);
+			}
+			close(con);
+		}
+		FreeLibrary(mod);
+		return ok;
+	}
+
+	static pfc::string8 formatArtPattern(const metadb_handle_ptr& track, const char* pattern) {
+		if (!pattern) return "";
+		if (!strchr(pattern, '%') || track.is_empty()) return pattern;
+		titleformat_object::ptr script;
+		if (!titleformat_compiler::get()->compile(script, pattern)) return pattern;
+		pfc::string8 formatted;
+		create_directory_helper::titleformat_text_filter_myimpl filter;
+		filter.m_replace = pfc::io::path::charReplaceDefault;
+		track->format_title(nullptr, formatted, script, &filter);
+		return formatted;
+	}
+
+	static album_art_data::ptr loadPatternImage(const char* folder, const char* pattern, abort_callback& abort) {
+		if (!pattern || !*pattern) return nullptr;
+		pfc::string8 resolved = isAbsoluteArtPath(pattern) ? localPath(pattern) : pfc::io::path::combine(folder, pattern);
+		resolved = normalizeArtPath(resolved);
+		const pfc::string8 name = pfc::io::path::getFileName(resolved);
+		const pfc::string8 dir = pfc::io::path::getParent(resolved);
+		if (name.is_empty() || dir.is_empty()) return nullptr;
+		if (!wildcard_helper::has_wildcards(name)) return loadFolderImage(dir, name, abort);
+		pfc::string_list_impl files;
+		try {
+			foobar2000_io::listFiles(fileUrl(dir), files, abort);
+		} catch (...) {
+			try { foobar2000_io::listFiles(dir, files, abort); } catch (...) { return nullptr; }
+		}
+		pfc::string_list_impl matches;
+		for (t_size i = 0; i < files.get_count(); ++i) {
+			const pfc::string8 fileName = pfc::io::path::getFileName(files[i]);
+			if (wildcard_helper::test(fileName, name)) matches.add_item(fileName);
+		}
+		if (matches.get_count() == 0) return nullptr;
+		// Keep a stable choice when a pattern matches more than one file.
+		for (t_size i = 0; i < matches.get_count(); ++i) {
+			for (t_size j = i + 1; j < matches.get_count(); ++j) {
+				if (pfc::stringCompareCaseInsensitive(matches[j], matches[i]) < 0) {
+					const pfc::string8 a = matches[i];
+					const pfc::string8 b = matches[j];
+					matches.set_item(i, b);
+					matches.set_item(j, a);
+				}
+			}
+		}
+		return loadFolderImage(dir, matches[0], abort);
+	}
+
+	static bool patternStaysInFolder(const char* folder, const char* pattern) {
+		if (!folder || !*folder || !pattern || !*pattern) return false;
+		if (isAbsoluteArtPath(pattern)) return true;
+		pfc::string8 resolved = normalizeArtPath(pfc::io::path::combine(folder, pattern));
+		const pfc::string8 dir = pfc::io::path::getParent(resolved);
+		return folderEqualsOrInside(dir, folder);
+	}
+
+	static album_art_data::ptr loadCommonCover(const metadb_handle_list& tracks, const GUID& id, abort_callback& abort, bool& patternsRead) {
+		patternsRead = false;
+		const pfc::string8 folder = commonFolder(tracks);
+		if (folder.is_empty()) return nullptr;
+		pfc::string8 patterns;
+		if (!readArtPattern(id, patterns)) return nullptr;
+		patternsRead = true;
+		const char* p = patterns.get_ptr();
+		while (*p) {
+			while (*p == '\r' || *p == '\n') ++p;
+			if (!*p) break;
+			const char* start = p;
+			while (*p && *p != '\r' && *p != '\n') ++p;
+			pfc::string8 line;
+			line.add_string(start, p - start);
+			line = formatArtPattern(tracks[0], line);
+			// Mixed groups use the common folder image. Parent walks such as ..\cover.*
+			// belong to single-track lookup, which still goes through foobar.
+			if (!patternStaysInFolder(folder, line)) continue;
+			auto data = loadPatternImage(folder, line, abort);
+			if (data.is_valid()) return data;
+		}
+		return nullptr;
+	}
+
+	// Front, back, disc and artist follow foobar's group rule without opening every track image:
+	// first track art when the item is one folder and one date, otherwise that type's preference
+	// search patterns in the common folder. If the common folder has no match, the first track
+	// is queried. Missing art uses the stub image.
+	static album_art_data::ptr loadArtData(const metadb_handle_list& tracks, const GUID& id, abort_callback& abort) {
+		if (tracks.get_count() == 0) return queryStub(id, abort);
+		if (groupIsMixed(tracks)) {
+			bool patternsRead = false;
+			auto cover = loadCommonCover(tracks, id, abort, patternsRead);
+			if (cover.is_valid()) return cover;
+			if (!patternsRead) {
+				auto data = queryArt(tracks, id, abort);
+				if (data.is_valid()) return data;
+				return queryStub(id, abort);
+			}
+		}
+		metadb_handle_list lookup;
+		if (tracks.get_count() > 1) lookup.add_item(tracks[0]);
+		else lookup = tracks;
+		auto data = queryArt(lookup, id, abort);
+		if (data.is_valid()) return data;
+		return queryStub(id, abort);
+	}
+
 	void CArtGrid::ResizeNow() {
 		GUID artId;
 		{
@@ -296,13 +584,13 @@ namespace fb {
 		const int viewTop = m_scrollY, viewBottom = m_scrollY + content.Height();
 		// the covers on screen: read again and decoded at the new size now, several at a time
 		std::vector<size_t> now;
-		std::vector<metadb_handle_ptr> tracks;
+		std::vector<metadb_handle_list> tracks;
 		for (size_t i = 0; i < n; ++i) {
 			if (!m_cache[i] || m_cache[i] == kNoArt) continue;
 			const CRect t = ItemRect(i);
 			if (t.bottom < viewTop || t.top > viewBottom) continue;
-			auto h = m_host->artTrack(i);
-			if (h.is_empty()) continue;
+			auto h = m_host->artTracks(i);
+			if (h.get_count() == 0) continue;
 			now.push_back(i);
 			tracks.push_back(h);
 		}
@@ -319,8 +607,7 @@ namespace fb {
 					for (size_t k; wic && (k = next++) < now.size();) {
 						try {
 							abort_callback_dummy abort;
-							auto inst = album_art_manager_v2::get()->open(pfc::list_single_ref_t<metadb_handle_ptr>(tracks[k]), pfc::list_single_ref_t<GUID>(artId), abort);
-							auto data = inst->query(artId, abort);
+							auto data = loadArtData(tracks[k], artId, abort);
 							if (data.is_valid()) fresh[k] = decodeScaled(wic, data->get_ptr(), data->get_size(), box);
 						} catch (...) {}
 					}
@@ -838,8 +1125,8 @@ namespace fb {
 		std::vector<Job> visible, nearby;
 		for (size_t i = 0; i < n; ++i) {
 			if (m_requested[i] || !inRange(i, top, bottom)) continue;
-			auto h = m_host->artTrack(i);
-			if (h.is_empty()) continue;
+			auto h = m_host->artTracks(i);
+			if (h.get_count() == 0) continue;
 			m_requested[i] = 1;
 			(inRange(i, viewTop, viewBottom) ? visible : nearby).push_back({ i, h });
 		}
@@ -952,8 +1239,7 @@ namespace fb {
 				HBITMAP bmp = kNoArt;
 				try {
 					abort_callback_dummy abort;
-					auto inst = album_art_manager_v2::get()->open(pfc::list_single_ref_t<metadb_handle_ptr>(job.second), pfc::list_single_ref_t<GUID>(id), abort);
-					auto data = inst->query(id, abort);
+					auto data = loadArtData(job.second, id, abort);
 					if (data.is_valid() && wic) {
 						HBITMAP b = decodeScaled(wic, data->get_ptr(), data->get_size(), box);
 						if (b) bmp = b;

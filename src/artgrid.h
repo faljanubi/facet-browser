@@ -6,6 +6,10 @@
 // Album art display of a facet pane: a header (same columns as the list view) above a
 // scrollable grid of covers. Labels can be below the covers, to their right, or hidden.
 // Covers are loaded on a worker thread (album_art_manager_v2 + WIC) and cached per item.
+// Front, back, disc and artist follow foobar's group rule: first track art when the item
+// shares one folder and one date, otherwise that type's preference search patterns in
+// the common folder. If the common folder has no match, the first track is queried.
+// If the group has no image, the stub from foobar2000's album art preferences is used.
 
 namespace fb {
 
@@ -14,7 +18,7 @@ namespace fb {
 		virtual size_t artCount() = 0;                          // items, including the summary item
 		virtual std::vector<pfc::string8> artLines(size_t idx) = 0;   // label lines
 		virtual size_t artKeyLines() { return 1; }               // label lines that are values (the rest: statistics)
-		virtual metadb_handle_ptr artTrack(size_t idx) = 0;     // representative track, null for none
+		virtual metadb_handle_list artTracks(size_t idx) = 0;   // tracks of the item, empty for none
 		virtual bool artIsSummary(size_t idx) = 0;
 		virtual void artSelectionChanged() = 0;
 		virtual void artAction(size_t idx) = 0;
@@ -106,7 +110,7 @@ namespace fb {
 		// follow in the background. Nothing extra is kept in memory for this.
 		void ResizeNow();
 		bool m_holdResize = false;   // SetArtScale: resize after restoring the scroll position
-		struct Job { size_t first; metadb_handle_ptr second; };
+		struct Job { size_t first; metadb_handle_list second; };
 		struct Result { uint32_t generation; size_t index; HBITMAP bmp; };
 
 		int OnCreate(LPCREATESTRUCT);

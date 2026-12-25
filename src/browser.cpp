@@ -2058,10 +2058,13 @@ namespace fb {
 		return lines;
 	}
 
-	metadb_handle_ptr CFacetBrowser::ArtTrack(size_t pane, size_t row) {
+	metadb_handle_list CFacetBrowser::ArtTracks(size_t pane, size_t row) {
+		metadb_handle_list tracks;
+		if (pane >= m_panes.size()) return tracks;
 		const FacetItem* it = RowItem(pane, row);
-		if (!it) return nullptr;
-		return m_model.track(it->firstTrack);
+		if (!it) return tracks;
+		// Every track of this item: first-track art, plus folder and date for the group rule.
+		return m_model.handles(m_model.filter(pane, m_panes[pane].input, { it->valueId }, false));
 	}
 
 	// ================================================================ list source
