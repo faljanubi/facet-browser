@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Album art panes ask foobar2000 for the cover of every track in the item, as the album art
+  viewer does for a multi-track selection, instead of using only the first track of the group.
+- When an item has no cover, album art panes show foobar2000's stub image, as the album art
+  viewer does.
+
 ## 1.4.1 (2026-12-17)
 
 ### Changed

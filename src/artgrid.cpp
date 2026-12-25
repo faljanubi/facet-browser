@@ -282,6 +282,22 @@ namespace fb {
 
 	static HBITMAP decodeScaled(IWICImagingFactory* wic, const void* data, size_t size, int box);
 
+	// Group lookup first, then foobar2000's stub image (Preferences > Display > Album art).
+	// open() follows the search patterns, including media.*; it does not return the stub.
+	static album_art_data::ptr loadArtData(const metadb_handle_list& tracks, const GUID& id, abort_callback& abort) {
+		try {
+			auto inst = album_art_manager_v2::get()->open(tracks, pfc::list_single_ref_t<GUID>(id), abort);
+			auto data = inst->query(id, abort);
+			if (data.is_valid()) return data;
+		} catch (...) {}
+		try {
+			auto inst = album_art_manager_v2::get()->open_stub(abort);
+			auto data = inst->query(id, abort);
+			if (data.is_valid()) return data;
+		} catch (...) {}
+		return nullptr;
+	}
+
 	void CArtGrid::ResizeNow() {
 		GUID artId;
 		{
@@ -296,13 +312,13 @@ namespace fb {
 		const int viewTop = m_scrollY, viewBottom = m_scrollY + content.Height();
 		// the covers on screen: read again and decoded at the new size now, several at a time
 		std::vector<size_t> now;
-		std::vector<metadb_handle_ptr> tracks;
+		std::vector<metadb_handle_list> tracks;
 		for (size_t i = 0; i < n; ++i) {
 			if (!m_cache[i] || m_cache[i] == kNoArt) continue;
 			const CRect t = ItemRect(i);
 			if (t.bottom < viewTop || t.top > viewBottom) continue;
-			auto h = m_host->artTrack(i);
-			if (h.is_empty()) continue;
+			auto h = m_host->artTracks(i);
+			if (h.get_count() == 0) continue;
 			now.push_back(i);
 			tracks.push_back(h);
 		}
@@ -319,8 +335,7 @@ namespace fb {
 					for (size_t k; wic && (k = next++) < now.size();) {
 						try {
 							abort_callback_dummy abort;
-							auto inst = album_art_manager_v2::get()->open(pfc::list_single_ref_t<metadb_handle_ptr>(tracks[k]), pfc::list_single_ref_t<GUID>(artId), abort);
-							auto data = inst->query(artId, abort);
+							auto data = loadArtData(tracks[k], artId, abort);
 							if (data.is_valid()) fresh[k] = decodeScaled(wic, data->get_ptr(), data->get_size(), box);
 						} catch (...) {}
 					}
@@ -838,8 +853,8 @@ namespace fb {
 		std::vector<Job> visible, nearby;
 		for (size_t i = 0; i < n; ++i) {
 			if (m_requested[i] || !inRange(i, top, bottom)) continue;
-			auto h = m_host->artTrack(i);
-			if (h.is_empty()) continue;
+			auto h = m_host->artTracks(i);
+			if (h.get_count() == 0) continue;
 			m_requested[i] = 1;
 			(inRange(i, viewTop, viewBottom) ? visible : nearby).push_back({ i, h });
 		}
@@ -952,8 +967,7 @@ namespace fb {
 				HBITMAP bmp = kNoArt;
 				try {
 					abort_callback_dummy abort;
-					auto inst = album_art_manager_v2::get()->open(pfc::list_single_ref_t<metadb_handle_ptr>(job.second), pfc::list_single_ref_t<GUID>(id), abort);
-					auto data = inst->query(id, abort);
+					auto data = loadArtData(job.second, id, abort);
 					if (data.is_valid() && wic) {
 						HBITMAP b = decodeScaled(wic, data->get_ptr(), data->get_size(), box);
 						if (b) bmp = b;
