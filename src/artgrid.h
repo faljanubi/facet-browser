@@ -6,7 +6,10 @@
 // Album art display of a facet pane: a header (same columns as the list view) above a
 // scrollable grid of covers. Labels can be below the covers, to their right, or hidden.
 // Covers are loaded on a worker thread (album_art_manager_v2 + WIC) and cached per item.
-// If the group has no cover, the stub image from foobar2000's album art preferences is used.
+// Front, back, disc and artist follow foobar's group rule: first track art when the item
+// shares one folder and one date, otherwise the common folder image for that type.
+// Back covers look for back.jpg before cover.*. If the group has no image, the stub
+// from foobar2000's album art preferences is used.
 
 namespace fb {
 

@@ -282,20 +282,124 @@ namespace fb {
 
 	static HBITMAP decodeScaled(IWICImagingFactory* wic, const void* data, size_t size, int box);
 
-	// Group lookup first, then foobar2000's stub image (Preferences > Display > Album art).
-	// open() follows the search patterns, including media.*; it does not return the stub.
-	static album_art_data::ptr loadArtData(const metadb_handle_list& tracks, const GUID& id, abort_callback& abort) {
+	static album_art_data::ptr queryArt(const metadb_handle_list& tracks, const GUID& id, abort_callback& abort) {
 		try {
 			auto inst = album_art_manager_v2::get()->open(tracks, pfc::list_single_ref_t<GUID>(id), abort);
 			auto data = inst->query(id, abort);
 			if (data.is_valid()) return data;
 		} catch (...) {}
+		return nullptr;
+	}
+
+	static album_art_data::ptr queryStub(const GUID& id, abort_callback& abort) {
 		try {
 			auto inst = album_art_manager_v2::get()->open_stub(abort);
 			auto data = inst->query(id, abort);
 			if (data.is_valid()) return data;
 		} catch (...) {}
 		return nullptr;
+	}
+
+	static pfc::string8 localPath(const char* path) {
+		pfc::string8 out = path ? path : "";
+		if (out.has_prefix("file://")) out = out.get_ptr() + 7;
+		return out;
+	}
+
+	static pfc::string8 trackFolder(const metadb_handle_ptr& track) {
+		return pfc::io::path::getParent(localPath(track->get_path()));
+	}
+
+	static pfc::string8 trackDate(const metadb_handle_ptr& track) {
+		auto info = track->get_info_ref();
+		if (info.is_empty()) return "";
+		const char* date = info->info().meta_get("date", 0);
+		return date ? date : "";
+	}
+
+	static bool sameText(const char* a, const char* b) {
+		return pfc::stringCompareCaseInsensitive(a, b) == 0;
+	}
+
+	static bool folderEqualsOrInside(const char* folder, const char* parent) {
+		if (sameText(folder, parent)) return true;
+		return pfc::io::path::isInsideDirectory(parent, folder);
+	}
+
+	// Same folder and same date: foobar keeps the first track picture.
+	// Another folder or another date: foobar uses the common folder image.
+	static bool groupIsMixed(const metadb_handle_list& tracks) {
+		if (tracks.get_count() < 2) return false;
+		const pfc::string8 folder0 = trackFolder(tracks[0]);
+		const pfc::string8 date0 = trackDate(tracks[0]);
+		for (t_size i = 1; i < tracks.get_count(); ++i) {
+			if (!sameText(trackFolder(tracks[i]), folder0)) return true;
+			if (!sameText(trackDate(tracks[i]), date0)) return true;
+		}
+		return false;
+	}
+
+	static pfc::string8 commonFolder(const metadb_handle_list& tracks) {
+		pfc::string8 common = trackFolder(tracks[0]);
+		for (t_size i = 1; i < tracks.get_count() && !common.is_empty(); ++i) {
+			const pfc::string8 folder = trackFolder(tracks[i]);
+			while (!common.is_empty() && !folderEqualsOrInside(folder, common))
+				common = pfc::io::path::getParent(common);
+		}
+		return common;
+	}
+
+	static album_art_data::ptr loadCoverFile(const char* path, abort_callback& abort) {
+		try {
+			file::ptr file;
+			filesystem::g_open_read(file, path, abort);
+			const t_filesize size = file->get_size(abort);
+			if (size == 0 || size > 64 * 1024 * 1024) return nullptr;
+			return album_art_data_impl::g_create(file.get_ptr(), (t_size)size, abort);
+		} catch (...) {}
+		return nullptr;
+	}
+
+	static album_art_data::ptr loadFolderImage(const char* folder, const char* name, abort_callback& abort) {
+		const pfc::string8 path = pfc::io::path::combine(folder, name);
+		pfc::string8 native = path;
+		if (!native.has_prefix("file://")) native = pfc::string8("file://") + path;
+		if (!filesystem::g_exists(native, abort) && !filesystem::g_exists(path, abort)) return nullptr;
+		auto data = loadCoverFile(native, abort);
+		if (data.is_valid()) return data;
+		return loadCoverFile(path, abort);
+	}
+
+	static album_art_data::ptr loadCommonCover(const metadb_handle_list& tracks, const GUID& id, abort_callback& abort) {
+		const pfc::string8 folder = commonFolder(tracks);
+		if (folder.is_empty()) return nullptr;
+		if (id == album_art_ids::cover_back) {
+			auto back = loadFolderImage(folder, "back.jpg", abort);
+			if (back.is_valid()) return back;
+		}
+		static const char* names[] = { "cover.jpg", "cover.jpeg", "cover.png", "cover.webp", "cover.bmp", "cover.gif" };
+		for (const char* name : names) {
+			auto data = loadFolderImage(folder, name, abort);
+			if (data.is_valid()) return data;
+		}
+		return nullptr;
+	}
+
+	// Front, back, disc and artist follow foobar's group rule without opening every track image:
+	// first track art when the item is one folder and one date, otherwise the common folder image
+	// for that type. Back covers look for back.jpg before cover.*. Missing art uses the stub image.
+	static album_art_data::ptr loadArtData(const metadb_handle_list& tracks, const GUID& id, abort_callback& abort) {
+		if (tracks.get_count() == 0) return queryStub(id, abort);
+		if (groupIsMixed(tracks)) {
+			auto cover = loadCommonCover(tracks, id, abort);
+			if (cover.is_valid()) return cover;
+		}
+		metadb_handle_list lookup;
+		if (tracks.get_count() > 1) lookup.add_item(tracks[0]);
+		else lookup = tracks;
+		auto data = queryArt(lookup, id, abort);
+		if (data.is_valid()) return data;
+		return queryStub(id, abort);
 	}
 
 	void CArtGrid::ResizeNow() {

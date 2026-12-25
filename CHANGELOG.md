@@ -4,8 +4,11 @@
 
 ### Changed
 
-- Album art panes ask foobar2000 for the cover of every track in the item, as the album art
-  viewer does for a multi-track selection, instead of using only the first track of the group.
+- Album art panes follow foobar2000's group cover rule for front, back, disc and artist.
+  If every track of the item shares one folder and one date, the tile uses the first track's
+  art. If any track is in another folder or has another date, the tile uses the common folder
+  image for that type: `back.jpg` then `cover.*` for back covers, and `cover.*` for the
+  others. Later track images are not opened.
 - When an item has no cover, album art panes show foobar2000's stub image, as the album art
   viewer does.
 

@@ -2063,7 +2063,7 @@ namespace fb {
 		if (pane >= m_panes.size()) return tracks;
 		const FacetItem* it = RowItem(pane, row);
 		if (!it) return tracks;
-		// Same group lookup foobar2000 uses for a multi-track selection: every track of this item.
+		// Every track of this item: first-track art, plus folder and date for the group rule.
 		return m_model.handles(m_model.filter(pane, m_panes[pane].input, { it->valueId }, false));
 	}
 
