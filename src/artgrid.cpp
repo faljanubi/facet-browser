@@ -473,8 +473,10 @@ namespace fb {
 		titleformat_object::ptr script;
 		if (!titleformat_compiler::get()->compile(script, pattern)) return pattern;
 		pfc::string8 formatted;
-		track->format_title(nullptr, formatted, script, nullptr);
-		return create_directory_helper::sanitize_formatted_path(formatted, true);
+		create_directory_helper::titleformat_text_filter_myimpl filter;
+		filter.m_replace = pfc::io::path::charReplaceDefault;
+		track->format_title(nullptr, formatted, script, &filter);
+		return formatted;
 	}
 
 	static album_art_data::ptr loadPatternImage(const char* folder, const char* pattern, abort_callback& abort) {
@@ -493,7 +495,7 @@ namespace fb {
 		}
 		pfc::string_list_impl matches;
 		for (t_size i = 0; i < files.get_count(); ++i) {
-			const char* fileName = pfc::io::path::getFileName(files[i]);
+			const pfc::string8 fileName = pfc::io::path::getFileName(files[i]);
 			if (wildcard_helper::test(fileName, name)) matches.add_item(fileName);
 		}
 		if (matches.get_count() == 0) return nullptr;
