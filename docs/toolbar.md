@@ -70,7 +70,10 @@ The search box filters all panes as you type, after a short pause.
   drop-down list, and **Wipe history** at the bottom of the list clears them.
 - **Esc**, or the **×** at the right end of the box, clears the search.
 
-Search works on top of the source and the active filters.
+Search works on top of the source and the active filters. A selection you made while the
+search was on stays selected when you change or clear the search, and that item is scrolled
+to the top of its pane, as in Facets. With *Run on single click* and a *Send to selection
+playlist* action, the selection playlist is filled again with the tracks that now match.
 
 ## Action button
 
@@ -101,8 +104,9 @@ With foobar2000's playback order set to *Random* or one of the *Shuffle* modes, 
 that start playback start on a random one of the tracks instead of the first, as in Facets.
 
 With *Run on single click* and one of the *Send to selection playlist* actions, the selection
-playlist also **follows your library**, as in Facets: when tracks are added, deleted, moved,
-converted or retagged, the playlist is brought up to date with your selection without a click.
+playlist also **follows your library and search**, as in Facets: when tracks are added, deleted,
+moved, converted or retagged, or when you change or clear the search, the playlist is brought
+up to date with your selection without a click.
 Only what changed is added or removed, so the playing track carries on and the playlist keeps
 its scroll position. If the selected item disappears from the library altogether (its last
 track deleted or retagged), the playlist empties. Once you edit the playlist yourself (remove,
