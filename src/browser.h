@@ -304,13 +304,16 @@ namespace fb {
 		std::vector<PaneSpec> ResolveSpecs() const;
 		Source EffectiveSource() const;
 		void RebuildSource();
+		void ScrollSelectionToTop();
+		pfc::string8 m_builtSearch;   // search text the current model was built from
 		// Source = Playlist: the playlist the model was built from, and each model track's position in it
 		size_t m_sourcePlaylist = pfc_infinite;
 		std::vector<size_t> m_sourcePositions;
 		void SyncPlaylistSelection(size_t pane);
 		// "Run on single click" + "Send to selection playlist": the selection playlist follows library
-		// changes, like Facets. Before a rebuild, find the pane whose tracks the playlist still holds
-		// exactly; after it, bring the playlist up to date with that pane's new tracks.
+		// changes, and search changes when a pane item is selected, like Facets. Before a rebuild, find
+		// the pane whose tracks the playlist still holds exactly; after it, bring the playlist up to date
+		// with that pane's new tracks.
 		struct LiveSync { size_t pane = SIZE_MAX; size_t playlist = pfc_infinite; std::vector<char> hadSelection; };
 		LiveSync FindLiveSync() const;
 		void ApplyLiveSync(const LiveSync& live);

@@ -1552,8 +1552,20 @@ namespace fb {
 	void CFacetBrowser::RebuildSource() {
 		m_rebuildPosted = false;   // this is the rebuild it asked for
 		FlushTypedSelection();
+		const pfc::string8 search = SearchText();
+		const bool searchChanged = search != m_builtSearch;
+		m_builtSearch = search;
+		// The selection playlist follows library changes, and search changes when a pane item is
+		// selected, as long as it still holds exactly the tracks of that selection.
 		LiveSync live;
-		if (m_libraryChanged) { m_libraryChanged = false; live = FindLiveSync(); }
+		const bool libraryChanged = m_libraryChanged;
+		if (m_libraryChanged) m_libraryChanged = false;
+		if (libraryChanged || searchChanged) live = FindLiveSync();
+		if (searchChanged && !libraryChanged) {
+			bool anySel = false;
+			for (auto& p : m_panes) anySel |= !p.selected.empty();
+			if (!anySel) live.pane = SIZE_MAX;
+		}
 		metadb_handle_list tracks;
 		const bool fromPlaylist = EffectiveSource() == Source::Playlist;
 		m_sourcePlaylist = pfc_infinite;
@@ -1609,7 +1621,24 @@ namespace fb {
 		if (restoring) for (size_t i = 0; i < m_panes.size() && i < m_restore.selected.size(); ++i) m_panes[i].selected = m_restore.selected[i];
 		Cascade(0);
 		if (restoring) ApplyRestore(ready);
+		else if (searchChanged) ScrollSelectionToTop();
 		if (live.pane != SIZE_MAX) ApplyLiveSync(live);
+	}
+
+	// After a search change the panes are rebuilt from a different track set, so a kept selection
+	// can sit far from the top. Put it on the top row, as Facets does when the search is cleared.
+	void CFacetBrowser::ScrollSelectionToTop() {
+		for (size_t i = 0; i < m_panes.size(); ++i) {
+			auto& p = m_panes[i];
+			if (p.selected.empty()) continue;
+			const size_t base = m_cfg.panes[i].summary ? 1 : 0;
+			for (size_t r = 0; r < p.items.size(); ++r) {
+				const auto& key = m_model.valueKey(i, p.items[r].valueId);
+				bool hit = false;
+				for (auto& s : p.selected) if (s == key) { hit = true; break; }
+				if (hit) { ScrollToRow(i, r + base); break; }
+			}
+		}
 	}
 
 	static std::vector<const metadb_handle*> handleSet(metadb_handle_list_cref list) {
@@ -1619,11 +1648,11 @@ namespace fb {
 		return v;
 	}
 
-	// Facets fills its selection playlist again when the library changes, but only for the single-click
-	// selection action; double-click sends stay as they are. Here: "Run on single click" with one of the
-	// "Send to selection playlist" actions, Library source. The playlist must still hold exactly the
-	// tracks of one pane's selection (in any order), so a playlist the user edited, or one another action
-	// filled, is left alone. This also picks up the playlist after a restart, with no click.
+	// Facets fills its selection playlist again when the library or the search changes, but only for
+	// the single-click selection action; double-click sends stay as they are. Here: "Run on single click"
+	// with one of the "Send to selection playlist" actions, Library source. The playlist must still hold
+	// exactly the tracks of one pane's selection (in any order), so a playlist the user edited, or one
+	// another action filled, is left alone. This also picks up the playlist after a restart, with no click.
 	CFacetBrowser::LiveSync CFacetBrowser::FindLiveSync() const {
 		LiveSync live;
 		if (!m_cfg.actionOnSelect || (m_cfg.action != Action::SendToSelection && m_cfg.action != Action::SendToSelectionKeepPlaying)) return live;
