@@ -254,7 +254,9 @@ namespace fb {
 		const char* section = "";
 		for (size_t i = 1; i < lines.size(); ++i) {
 			const pfc::string8& line = lines[i];
-			if (line.is_empty() || line[0] == '#') continue;
+			// '#' comments only come before the first section (where Export writes them): inside a
+			// section a leading '#' is data, e.g. a column named "#"
+			if (line.is_empty() || (line[0] == '#' && !*section)) continue;
 			if (line == kSecColumns) { section = kSecColumns; out.hasColumns = true; continue; }
 			if (line == kSecFilters) { section = kSecFilters; out.hasFilters = true; continue; }
 			if (line == kSecStats) { section = kSecStats; out.hasStats = true; continue; }

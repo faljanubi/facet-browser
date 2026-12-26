@@ -415,8 +415,17 @@ namespace fb {
 			if (steps) m_host->artZoom(steps, (flags & MK_SHIFT) != 0);
 			return TRUE;
 		}
-		m_wheel = 0;
-		ScrollTo(m_scrollY - delta * m_itemH / WHEEL_DELTA / 2);
+		// plain wheel: half a row per notch. The stops are worked out from a half-row count, not by
+		// adding m_itemH / 2 to the position, so an odd row height can't make the rows drift by a
+		// pixel per notch (GitHub #11). Partial notches (touchpads) add up until they make one.
+		m_wheel += delta;
+		const int notches = m_wheel / WHEEL_DELTA;
+		m_wheel -= notches * WHEEL_DELTA;
+		if (notches && m_itemH > 0) {
+			const int half = (2 * m_scrollY + m_itemH / 2) / m_itemH;   // nearest half-row stop
+			const int stop = std::max(0, half - notches);
+			ScrollTo((int)((long long)stop * m_itemH / 2));
+		}
 		return TRUE;
 	}
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.2 (2026-12-26)
+
+### Fixed
+
+- **Import** kept no column, filter or statistic whose name starts with `#` (it read those lines
+  as comments). Reported by ASopH
+- Scrolling an album art pane with the mouse wheel no longer drifts by a pixel per step at some
+  pane sizes, so the rows stay lined up with the top edge. Reported by Stanislav (zrnovish-pixel)
+
 ## 1.4.1 (2026-12-17)
 
 ### Changed
