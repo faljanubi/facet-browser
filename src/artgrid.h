@@ -6,6 +6,7 @@
 // Album art display of a facet pane: a header (same columns as the list view) above a
 // scrollable grid of covers. Labels can be below the covers, to their right, or hidden.
 // Covers are loaded on a worker thread (album_art_manager_v2 + WIC) and cached per item.
+// If an item has no image, the stub from foobar2000's album art preferences is used.
 
 namespace fb {
 

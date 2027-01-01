@@ -184,7 +184,7 @@ first. Text is sorted naturally, so *Disc 2* comes before *Disc 10*.
 | **Album art (right labels)** | Covers with the name to the right |
 | **Album art (no labels)** | Covers only |
 | **Summary item** | Show or hide the *All (n ...)* row |
-| **Front / Back / Disc / Artist** | Which picture the album art views use |
+| **Front / Back / Disc / Artist** | Which picture the album art views use. If an item has no picture of that type, the pane shows foobar2000's stub image |
 | **Larger art / Smaller art** | Album art size for this pane; Ctrl+mouse wheel over the pane does the same. Ctrl+Shift+mouse wheel changes it in fine steps of 1%, to fit an exact number of columns |
 | **Reset art size** | Back to the default size |
 

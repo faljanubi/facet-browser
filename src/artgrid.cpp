@@ -283,6 +283,27 @@ namespace fb {
 
 	static HBITMAP decodeScaled(IWICImagingFactory* wic, const void* data, size_t size, int box);
 
+	static album_art_data::ptr queryStub(const GUID& id, abort_callback& abort) {
+		try {
+			auto inst = album_art_manager_v2::get()->open_stub(abort);
+			auto data = inst->query(id, abort);
+			if (data.is_valid()) return data;
+		} catch (...) {}
+		return nullptr;
+	}
+
+	static album_art_data::ptr queryArt(const metadb_handle_ptr& track, const GUID& id, abort_callback& abort) {
+		album_art_data::ptr data;
+		try {
+			auto inst = album_art_manager_v2::get()->open(pfc::list_single_ref_t<metadb_handle_ptr>(track), pfc::list_single_ref_t<GUID>(id), abort);
+			data = inst->query(id, abort);
+		} catch (exception_album_art_not_found const&) {
+			// no picture of this type
+		}
+		if (data.is_valid()) return data;
+		return queryStub(id, abort);
+	}
+
 	void CArtGrid::ResizeNow() {
 		GUID artId;
 		{
@@ -320,8 +341,7 @@ namespace fb {
 					for (size_t k; wic && (k = next++) < now.size();) {
 						try {
 							abort_callback_dummy abort;
-							auto inst = album_art_manager_v2::get()->open(pfc::list_single_ref_t<metadb_handle_ptr>(tracks[k]), pfc::list_single_ref_t<GUID>(artId), abort);
-							auto data = inst->query(artId, abort);
+							auto data = queryArt(tracks[k], artId, abort);
 							if (data.is_valid()) fresh[k] = decodeScaled(wic, data->get_ptr(), data->get_size(), box);
 						} catch (...) {}
 					}
@@ -1027,8 +1047,7 @@ namespace fb {
 				HBITMAP bmp = kNoArt;
 				try {
 					abort_callback_dummy abort;
-					auto inst = album_art_manager_v2::get()->open(pfc::list_single_ref_t<metadb_handle_ptr>(job.second), pfc::list_single_ref_t<GUID>(id), abort);
-					auto data = inst->query(id, abort);
+					auto data = queryArt(job.second, id, abort);
 					if (data.is_valid() && wic) {
 						HBITMAP b = decodeScaled(wic, data->get_ptr(), data->get_size(), box);
 						if (b) bmp = b;
