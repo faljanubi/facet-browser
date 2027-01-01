@@ -21,7 +21,7 @@ BEGIN
     GROUPBOX        "Settings file",IDC_GRP_FILE,0,94,332,34
     PUSHBUTTON      "Export...",IDC_EXPORT,7,107,56,14
     PUSHBUTTON      "Import...",IDC_IMPORT,67,107,56,14
-    LTEXT           "Columns, filters, custom statistics and the settings above, in one file to load in another setup.",IDC_LBL_FILE,130,106,195,16
+    LTEXT           "Columns, filters, custom statistics and the settings above, in one file.",IDC_LBL_FILE,130,106,195,16
     LTEXT           "",IDC_HELP_GENERAL,0,132,332,100
 END
 

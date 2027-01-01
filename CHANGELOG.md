@@ -8,6 +8,8 @@
   and is scrolled to the top of the pane. With *Run on single click* and a *Send to selection
   playlist* action, the selection playlist is filled again with every track of that selection.
   Contributed by MathieuLalonde (#15)
+- The text next to **Export...** / **Import...** on the Facet Browser preferences page was cut off
+  at some display sizes. Reported by DClaville
 
 ## 1.4.2 (2026-12-26)
 

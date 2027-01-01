@@ -114,7 +114,7 @@ namespace fb {
 				place(IDC_GRP_FILE, 0, 94, W, 34);
 				place(IDC_EXPORT, 7, 107, 56, 14);
 				place(IDC_IMPORT, 67, 107, 56, 14);
-				place(IDC_LBL_FILE, 130, 105, W - 7 - 130, 20);
+				place(IDC_LBL_FILE, 130, 105, W - 7 - 130, 20);   // two lines: keep its text short enough to fit two at the narrowest page
 				place(IDC_HELP_GENERAL, 0, 134, W, sz.cy - 134);
 			}
 			Invalidate();
