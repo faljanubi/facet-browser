@@ -214,6 +214,7 @@ namespace fb {
 			void artSelectionChanged() override { if (!dead) owner->OnPaneSelectionChanged(pane); }
 			void artAction(size_t) override { if (!dead) owner->RunItemAction(pane); }
 			bool artMiddleClick(size_t idx) override { return !dead && owner->OnPaneMiddleClick(pane, idx); }
+			pfc::com_ptr_t<IDataObject> artDataObject() override { if (dead) return nullptr; return owner->ArtDataObject(pane); }
 			void artTypedSelection() override { if (!dead) owner->OnPaneTypedSelection(pane); }
 			void artContextMenu(HWND w, CPoint pt, bool onHeader) override { if (!dead) owner->ShowPaneMenu(pane, w, pt, onHeader); }
 			void artHeaderClick(size_t col) override { if (!dead) owner->OnHeaderClick(pane, col); }
@@ -337,6 +338,8 @@ namespace fb {
 		size_t m_focusPane = SIZE_MAX;
 		void OnHeaderClick(size_t pane, size_t col);
 		metadb_handle_list PaneTracks(size_t i) const;
+		pfc::com_ptr_t<IDataObject> PaneDataObject(size_t i);   // drag & drop: the tracks of the pane's selection
+		pfc::com_ptr_t<IDataObject> ArtDataObject(size_t i);
 		size_t PaneIndex(const void* ctx) const;
 		size_t PaneIndexFromWnd(HWND wnd) const;
 

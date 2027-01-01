@@ -10,6 +10,9 @@
   Contributed by MathieuLalonde (#15)
 - The text next to **Export...** / **Import...** on the Facet Browser preferences page was cut off
   at some display sizes. Reported by DClaville
+- Albums can be dragged from album art panes to a playlist, as from list panes. Pressing the mouse
+  button on one of several selected covers keeps them all selected, so they can be dragged
+  together. Reported by omega-heiki
 
 ## 1.4.2 (2026-12-26)
 

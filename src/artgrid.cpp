@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "artgrid.h"
+#include <libPPUI/pp-COM-macros.h>
 
 namespace fb { void paintHeaderDividers(HWND header, HDC dc); bool needsOwnDarkDrawing(); LRESULT customDrawDarkHeader(LPNMCUSTOMDRAW cd); }   // browser.cpp
 
@@ -549,7 +550,16 @@ namespace fb {
 
 	// ---------------------------------------------------------------- tooltips
 
-	void CArtGrid::OnMouseMove(UINT, CPoint pt) {
+	void CArtGrid::OnMouseMove(UINT flags, CPoint pt) {
+		if (m_press != Press::None) {
+			if (!(flags & MK_LBUTTON)) { EndPress(); return; }   // the release went elsewhere
+			const auto threshold = PP::queryDragThresholdForDPI(QueryScreenDPIEx(*this));
+			if (abs(pt.x - m_pressPt.x) > threshold.cx || abs(pt.y - m_pressPt.y) > threshold.cy) {
+				EndPress();
+				RunDragDrop();
+			}
+			return;
+		}
 		if (!m_tipRect.IsRectEmpty()) {
 			CPoint s = pt; ClientToScreen(&s);
 			if (!m_tipRect.PtInRect(s)) TipRemove();
@@ -678,11 +688,66 @@ namespace fb {
 			m_sel[hit] = !m_sel[hit];
 			m_focus = m_anchor = hit;
 		} else {
-			SelectSingle(hit);
+			if (IsSelected(hit)) {
+				m_focus = m_anchor = hit;
+				Invalidate();
+				BeginPress(Press::DragOrSelect, hit, pt);
+			} else {
+				SelectSingle(hit);
+				BeginPress(Press::Drag, hit, pt);
+			}
 			return;
 		}
 		Invalidate();
 		Notify();
+		if (IsSelected(hit)) BeginPress(Press::Drag, hit, pt);
+	}
+
+	void CArtGrid::BeginPress(Press p, size_t item, CPoint pt) {
+		if (!m_hWnd || !IsWindow()) return;   // the selection change removed this pane
+		SetCapture();
+		m_press = p;
+		m_pressItem = item;
+		m_pressPt = pt;
+	}
+
+	void CArtGrid::EndPress() {
+		if (m_press == Press::None) return;
+		m_press = Press::None;
+		if (GetCapture() == m_hWnd) ReleaseCapture();
+	}
+
+	void CArtGrid::OnLButtonUp(UINT, CPoint) {
+		const bool select = m_press == Press::DragOrSelect;
+		EndPress();
+		if (select && m_pressItem < m_host->artCount()) SelectSingle(m_pressItem);
+	}
+
+	namespace {
+		// Same rules as the list panes' drags (libPPUI): Esc or the right button cancels.
+		class CArtDropSource : public ImplementCOMRefCounter<IDropSource> {
+		public:
+			COM_QI_BEGIN()
+				COM_QI_ENTRY(IUnknown)
+				COM_QI_ENTRY(IDropSource)
+			COM_QI_END()
+
+			HRESULT STDMETHODCALLTYPE GiveFeedback(DWORD) override { return DRAGDROP_S_USEDEFAULTCURSORS; }
+			HRESULT STDMETHODCALLTYPE QueryContinueDrag(BOOL escape, DWORD keys) override {
+				if (escape || (keys & MK_RBUTTON)) return DRAGDROP_S_CANCEL;
+				return (keys & MK_LBUTTON) ? S_OK : DRAGDROP_S_DROP;
+			}
+		};
+	}
+
+	void CArtGrid::RunDragDrop() {
+		TipRemove();
+		auto data = m_host->artDataObject();
+		if (data.is_empty()) return;
+		pfc::com_ptr_t<CArtDropSource> source = new CArtDropSource();
+		DWORD effect = DROPEFFECT_NONE;
+		// runs its own message loop: this pane may be gone afterwards, so nothing here is used any more
+		::DoDragDrop(data.get_ptr(), source.get_ptr(), DROPEFFECT_COPY, &effect);
 	}
 
 	void CArtGrid::OnLButtonDblClk(UINT, CPoint pt) {
@@ -814,6 +879,7 @@ namespace fb {
 
 	void CArtGrid::Reload() {
 		TipRemove();
+		EndPress();   // the items changed under the mouse
 		{
 			std::lock_guard<std::mutex> lock(m_mutex);
 			m_queue.clear();

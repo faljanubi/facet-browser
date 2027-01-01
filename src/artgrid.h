@@ -19,6 +19,7 @@ namespace fb {
 		virtual void artSelectionChanged() = 0;
 		virtual void artAction(size_t idx) = 0;
 		virtual bool artMiddleClick(size_t) { return false; }  // middle click on an item; true: handled
+		virtual pfc::com_ptr_t<IDataObject> artDataObject() { return nullptr; }   // the selected items' tracks, for drag & drop
 		virtual void artTypedSelection() = 0;                   // type-to-find selected an item (instead of artSelectionChanged)
 		virtual void artContextMenu(HWND wnd, CPoint pt, bool onHeader) = 0;
 		virtual void artHeaderClick(size_t column) = 0;
@@ -46,6 +47,8 @@ namespace fb {
 			MSG_WM_VSCROLL(OnVScroll)
 			MSG_WM_MOUSEWHEEL(OnMouseWheel)
 			MSG_WM_LBUTTONDOWN(OnLButtonDown)
+			MSG_WM_LBUTTONUP(OnLButtonUp)
+			MSG_WM_CAPTURECHANGED(OnCaptureChanged)
 			MSG_WM_LBUTTONDBLCLK(OnLButtonDblClk)
 			MSG_WM_MBUTTONDOWN(OnMButtonDown)
 			MSG_WM_MBUTTONDBLCLK(OnMButtonDown)
@@ -82,6 +85,7 @@ namespace fb {
 		void SetSelection(const std::vector<size_t>& sel);
 		bool IsSelected(size_t idx) const { return idx < m_sel.size() && m_sel[idx]; }
 		void EnsureVisible(size_t idx);
+		bool IsPressed() const { return m_press != Press::None; }   // mouse button down on an item: a click or the start of a drag
 
 		// When the panes are rebuilt (another pane's columns changed), the new grid takes over the
 		// covers already loaded and the scroll position, instead of starting at the top and loading
@@ -118,7 +122,19 @@ namespace fb {
 		void OnVScroll(UINT code, UINT, CScrollBar);
 		BOOL OnMouseWheel(UINT, short delta, CPoint);
 		void OnLButtonDown(UINT flags, CPoint pt);
+		void OnLButtonUp(UINT flags, CPoint pt);
+		void OnCaptureChanged(CWindow) { m_press = Press::None; }
 		void OnLButtonDblClk(UINT flags, CPoint pt);
+		// Drag & drop of the selected items' tracks. Pressing the button on an item that is already
+		// selected keeps the whole selection, so several items can be dragged; if the button is
+		// released without a drag, only that item stays selected.
+		enum class Press { None, Drag, DragOrSelect };
+		Press m_press = Press::None;
+		size_t m_pressItem = 0;
+		CPoint m_pressPt;
+		void BeginPress(Press p, size_t item, CPoint pt);
+		void EndPress();
+		void RunDragDrop();
 		void OnRButtonDown(UINT flags, CPoint pt);
 		void OnMButtonDown(UINT flags, CPoint pt);
 		void OnContextMenu(CWindow wnd, CPoint pt);

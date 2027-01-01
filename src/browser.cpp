@@ -1095,6 +1095,11 @@ namespace fb {
 		if (id == TIMER_REBUILD || id == TIMER_SEARCH) RebuildSource();
 		else if (id == TIMER_TYPED_SELECTION) FlushTypedSelection();
 		else if (id == TIMER_SELECT_ACTION) {
+			if (m_selectActionPane < m_panes.size() && m_panes[m_selectActionPane].grid && m_panes[m_selectActionPane].grid->IsPressed()) {
+				// the button is still down on a cover: a click or the start of a drag (ArtDataObject)
+				SetTimer(TIMER_SELECT_ACTION, 50);
+				return;
+			}
 			m_selectActionPending = false;
 			if (m_selectActionPane < m_panes.size()) RunToolbarAction(m_selectActionPane);
 		}
@@ -2136,8 +2141,21 @@ namespace fb {
 	void CFacetBrowser::listColumnHeaderClick(ctx_t ctx, size_t sub) { OnHeaderClick(PaneIndex(ctx), sub); }
 
 	pfc::com_ptr_t<IDataObject> CFacetBrowser::listMakeDataObject(ctx_t ctx) {
+		return PaneDataObject(PaneIndex(ctx));
+	}
+
+	pfc::com_ptr_t<IDataObject> CFacetBrowser::ArtDataObject(size_t i) {
+		// Dragging a cover is not a single click on it: with "Run on single click" the action would
+		// otherwise switch playlists in the middle of the drag.
+		if (m_selectActionPending && m_selectActionPane == i) {
+			KillTimer(TIMER_SELECT_ACTION);
+			m_selectActionPending = false;
+		}
+		return PaneDataObject(i);
+	}
+
+	pfc::com_ptr_t<IDataObject> CFacetBrowser::PaneDataObject(size_t i) {
 		FlushTypedSelection();
-		size_t i = PaneIndex(ctx);
 		if (i >= m_panes.size()) return nullptr;
 		auto tracks = PaneTracks(i);
 		SortTracks(tracks);
