@@ -1,6 +1,6 @@
 # Changelog
 
-## Next version (not released yet)
+## 1.4.3 (2027-01-02)
 
 ### Changed
 
